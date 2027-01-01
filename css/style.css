@@ -1,0 +1,32 @@
+:root { color-scheme: dark; background: #121212 }
+body { margin: 0; overflow: hidden }
+canvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
+         touch-action: none; cursor: grab; user-select: none }
+canvas.drag { cursor: grabbing }
+.controls { position: fixed; display: flex;
+  top: calc(4px + env(safe-area-inset-top));
+  right: calc(4px + env(safe-area-inset-right)) }
+button { display: grid; place-items: center; width: 32px; height: 32px;
+  padding: 0; border: 0; background: transparent; color: #ccc;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+button:hover, button[aria-pressed=true] { color: white }
+button:focus-visible { outline: 1px solid white; outline-offset: -3px }
+button:disabled { color: #777; cursor: default }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#stats { position: fixed; display: flex; align-items: center; gap: 10px; left: calc(12px + env(safe-area-inset-left));
+  bottom: calc(2px + env(safe-area-inset-bottom)); color: #ccc;
+  font: 11px system-ui; font-variant-numeric: tabular-nums;
+  pointer-events: none; user-select: none }
+#area:empty { display: none }
+@media (max-width: 340px) {
+  #area { position: absolute; bottom: 100%; white-space: nowrap }
+}
+#animate { pointer-events: auto; margin-inline: -6px }
+#animate[aria-pressed=true] #wave,
+#animate[aria-pressed=false] #pause,
+#fullscreen[aria-pressed=true] #expand,
+#fullscreen[aria-pressed=false] #collapse { display: none }
+#notice { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
+  background: #222; padding: 8px; font: 14px system-ui }
+#notice:empty { display: none }
