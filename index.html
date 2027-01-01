@@ -25,6 +25,10 @@
       bottom: calc(2px + env(safe-area-inset-bottom)); color: #ccc;
       font: 11px system-ui; font-variant-numeric: tabular-nums;
       pointer-events: none; user-select: none }
+    #area:empty { display: none }
+    @media (max-width: 340px) {
+      #area { position: absolute; bottom: 100%; white-space: nowrap }
+    }
     #animate { pointer-events: auto; margin-inline: -6px }
     #animate[aria-pressed=true] #play,
     #animate[aria-pressed=false] #pause,
@@ -58,6 +62,11 @@
       <polygon points="12,2 22,9 18,21 6,21 2,9"/>
     </svg>
   </button>
+  <button id="triangle" title="Segitiga" aria-label="Segitiga" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <polygon points="12,3 22,21 2,21"/>
+    </svg>
+  </button>
 </div>
 <div id="stats">
   <output id="level" aria-label="Zoom">200%</output>
@@ -69,6 +78,7 @@
   </button>
   <span id="fps">0 FPS</span>
   <span id="render">Render — ms</span>
+  <span id="area"></span>
 </div>
 <div id="notice" role="status"></div>
 <script>
@@ -81,9 +91,22 @@ let pointer = null, drag = null, tile = null, frame = null, animating = false;
 
 let polygon = null;
 
+// Luas dalam koordinat grid, terlepas dari proyeksi dan zoom.
+function gridArea(points) {
+  let twiceArea = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [u, v] = points[i];
+    const [x, y] = points[(i + 1) % points.length];
+    twiceArea += u * y - v * x;
+  }
+  return Math.abs(twiceArea) / 2;
+}
+
 function randomPolygon() {
   const rand = n => Math.floor(Math.random() * n);
-  const cols = 5 + rand(16), rows = 5 + rand(16);
+  const maxSide = 32;
+  const side = () => 5 + rand(maxSide - 4);
+  const cols = side(), rows = side();
   const count = 3 + rand(Math.min(7, cols) - 2);
   const cuts = new Set();
   while (cuts.size < count - 1) cuts.add(1 + rand(cols - 1));
@@ -123,6 +146,7 @@ document.getElementById('polygon').onclick = () => {
   let next;
   do { next = randomPolygon(); } while (JSON.stringify(next) === JSON.stringify(polygon));
   polygon = next;
+  document.getElementById('area').textContent = 'Luas ' + gridArea(polygon) + ' petak';
   requestDraw();
 };
 
