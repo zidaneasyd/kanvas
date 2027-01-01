@@ -90,3 +90,46 @@ test('variasi tapak desa dan kota memiliki jalan keluar pada sisi berlawanan', (
   assert.deepEqual(maxima, [64, 64]);
   assert.ok(elongated && dense && sparse);
 });
+
+test('garis potongan menyambung tanpa menyeberangi celah bentuk U', () => {
+  const {interiorGrid} = loadPolygon();
+  const points = [[0,0],[7,0],[7,5],[5,5],[5,2],[2,2],[2,5],[0,5]];
+  const {lines, contains} = interiorGrid(points);
+  const keys = new Set(lines.map(line => line.join()));
+  assert.ok(keys.has('0,1,7,1'));
+  assert.ok(keys.has('0,2,2,2'));
+  assert.ok(keys.has('5,2,7,2'));
+  assert.ok(keys.has('1,0,1,5'));
+  assert.ok(keys.has('5,0,5,2'));
+  assert.equal(contains(3, 3), false);
+  assert.equal(contains(6, 4), true);
+  assert.equal(contains(7, 4), false);
+});
+
+test('setiap sisi petak hanya muncul sekali pada grid atau kontur', () => {
+  const {random, area, interiorGrid} = loadPolygon();
+  for (let n = 0; n < 50; n++) {
+    const points = random([-25, 36]);
+    const {lines, contains} = interiorGrid(points);
+    const edges = new Set();
+    let perimeter = 0;
+    function check(x, y, u, v, expected) {
+      const dx = Math.sign(u-x), dy = Math.sign(v-y);
+      assert.equal(Math.abs(dx) + Math.abs(dy), 1);
+      while (x !== u || y !== v) {
+        const a = Math.min(x, x+dx), b = Math.min(y, y+dy);
+        const key = [a, b, Math.abs(dx)].join();
+        assert.ok(!edges.has(key));
+        edges.add(key);
+        const other = dx ? contains(a, b-1) : contains(a-1, b);
+        assert.equal(Number(contains(a, b)) + Number(other), expected);
+        if (expected === 1) perimeter++;
+        x += dx;
+        y += dy;
+      }
+    }
+    points.forEach((p, i) => check(...p, ...points[(i+1) % points.length], 1));
+    lines.forEach(line => check(...line, 2));
+    assert.equal(2 * edges.size - perimeter, 4 * area(points));
+  }
+});

@@ -4,35 +4,25 @@ function createRenderer(ctx, camera, fps, render) {
   const {screen, world} = camera;
   let tile = null, polygon = null, frame = null, animating = false;
 
-  let cutBounds = null;
+  const gridColor = '#3b3b3b';
+  let cutGrid = null;
 
   function setCut(active) {
     if (active && !polygon) return;
     if (active) {
-      const us = polygon.map(p => p[0]), vs = polygon.map(p => p[1]);
-      cutBounds = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+      cutGrid = Polygon.interiorGrid(polygon);
       clearTimeout(statsTimer);
       samples.length = 0;
       lastUpdate = -Infinity;
     } else {
-      cutBounds = null;
+      cutGrid = null;
     }
     tile = null;
     requestDraw();
   }
 
   function setTile(next, cameraChanged = false) {
-    if (cutBounds && next) {
-      // Garis poligon mengikuti grid. Uji pusat petak terhadap sisi vertikal.
-      const [u, v] = next;
-      let inside = false;
-      for (let i = 0; i < polygon.length; i++) {
-        const [x, y] = polygon[i];
-        const [, y2] = polygon[(i + 1) % polygon.length];
-        if (x > u && (y > v) !== (y2 > v)) inside = !inside;
-      }
-      if (!inside) next = null;
-    }
+    if (cutGrid && next && !cutGrid.contains(...next)) next = null;
     if (!cameraChanged && next?.[0] === tile?.[0] && next?.[1] === tile?.[1]) return;
     tile = next;
     requestDraw();
@@ -84,7 +74,6 @@ function createRenderer(ctx, camera, fps, render) {
   }
 
   function tracePolygon() {
-    ctx.beginPath();
     ctx.moveTo(...screen(...polygon[0]));
     for (let i = 1; i < polygon.length; i++) ctx.lineTo(...screen(...polygon[i]));
     ctx.closePath();
@@ -101,7 +90,7 @@ function createRenderer(ctx, camera, fps, render) {
       ctx.lineTo(...screen(u1, v));
     }
     ctx.lineWidth = 1;
-    ctx.strokeStyle = '#3b3b3b';
+    ctx.strokeStyle = gridColor;
     ctx.stroke();
   }
 
@@ -109,18 +98,11 @@ function createRenderer(ctx, camera, fps, render) {
     const start = performance.now();
     const {width, height} = camera;
     frame = null;
-    if (animating && !cutBounds) requestDraw();
+    if (animating && !cutGrid) requestDraw();
     ctx.fillStyle = '#121212';
     ctx.fillRect(0, 0, width, height);
 
-    if (cutBounds) {
-      // Gambar hanya rentang petak poligon. Klip juga mengikuti setiap lekukan.
-      ctx.save();
-      tracePolygon();
-      ctx.clip();
-      drawGrid(...cutBounds);
-      ctx.restore();
-    } else {
+    if (!cutGrid) {
       // Culling: batas tiap sumbu berasal dari dua sudut layar yang berlawanan.
       const u0 = Math.floor(world(0, 0)[0]) - 1;
       const u1 = Math.ceil(world(width, height)[0]) + 1;
@@ -131,17 +113,25 @@ function createRenderer(ctx, camera, fps, render) {
 
     if (tile) {
       traceRect(tile[0], tile[1], 1, 1);
-      ctx.fillStyle = animating && !cutBounds ? `hsl(0 0% ${22 + 6 * Math.sin(time / 300)}%)` : '#292929';
+      ctx.fillStyle = animating && !cutGrid ? `hsl(0 0% ${22 + 6 * Math.sin(time / 300)}%)` : '#292929';
       ctx.fill();
     }
 
     if (polygon) {
+      ctx.beginPath();
+      if (cutGrid) {
+        // Subjalur terpisah, satu kali stroke agar simpul tidak lebih tebal.
+        for (const [u, v, x, y] of cutGrid.lines) {
+          ctx.moveTo(...screen(u, v));
+          ctx.lineTo(...screen(x, y));
+        }
+      }
       tracePolygon();
-      ctx.strokeStyle = '#2684ff';
+      ctx.strokeStyle = cutGrid ? gridColor : '#2684ff';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
-    if (!cutBounds) updateStats(time, performance.now() - start);
+    if (!cutGrid) updateStats(time, performance.now() - start);
   }
 
   return {requestDraw, setAnimating, setTile, setPolygon, setCut};

@@ -11,17 +11,13 @@ function loadApp(width = 900, height = 600) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
   const events = {}, elements = {}, strokes = [];
-  let frame, idle, path, clip = null;
-  const state = [];
+  let frame, idle, path, start, closed;
   const ctx = {
-    setTransform() {}, fillRect() {}, closePath() {}, fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang boleh diisi"); },
-    save() { state.push(clip); },
-    clip() { clip = path; },
-    restore() { clip = state.pop(); },
-    beginPath() { path = []; },
-    moveTo(x, y) { path.push([x, y]); },
+    setTransform() {}, fillRect() {}, closePath() { closed = start; }, fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang boleh diisi"); },
+    beginPath() { path = []; closed = null; },
+    moveTo(x, y) { start = path.length; path.push([x, y]); },
     lineTo(x, y) { path.push([x, y]); },
-    stroke() { strokes.push([this.strokeStyle, this.lineWidth, path, clip]); }
+    stroke() { strokes.push([this.strokeStyle, this.lineWidth, path, closed]); }
   };
   const listen = (event, fn) => { events[event] = fn; };
   for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) {
@@ -151,28 +147,32 @@ test('gunting menyisakan grid di dalam poligon dan menghentikan animasi hingga k
   assert.ok(!tools.hidden && !elements.back.hidden);
   for (const id of ['in','out','reset','fullscreen','level','area']) assert.ok(!elements[id].hidden);
   for (const id of ['cut','run','polygon','animate','fps','render']) assert.ok(elements[id].hidden);
-  const [grid, boundary] = tick(40);
+  const cutStrokes = tick(40);
+  assert.equal(cutStrokes.length, 1);
+  const [color, width, path, contourStart] = cutStrokes[0];
+  assert.equal(color, '#3b3b3b');
+  assert.equal(width, 1);
+  assert.ok(contourStart > 0 && contourStart % 2 === 0);
+  const boundary = path.slice(contourStart);
   assert.ok(!pending());
-  assert.deepEqual(grid[3], boundary[2]);
-  assert.deepEqual(boundary.slice(0,2), before[1].slice(0,2));
-  assert.equal(boundary[2].length, before[1][2].length);
-  boundary[2].forEach(([x,y], i) => {
+  assert.equal(boundary.length, before[1][2].length);
+  boundary.forEach(([x,y], i) => {
     const [u,v] = before[1][2][i];
     assert.ok(Math.hypot(x-u, y-v) < 1e-6);
   });
-  assert.equal(boundary[3], null);
   kanvas.onpointermove({clientX: 2, clientY: 2, pointerType:'mouse', isPrimary:true});
   assert.ok(!pending());
   events.wheel({clientX:450, clientY:300, deltaY:-100, preventDefault() {}});
-  const zoomed = tick(60);
-  assert.notDeepEqual(zoomed[1], boundary);
-  assert.deepEqual(zoomed[0][3], zoomed[1][2]);
+  const [zoomed] = tick(60);
+  assert.equal(zoomed[3], contourStart);
+  assert.notDeepEqual(zoomed[2].slice(contourStart), boundary);
   assert.ok(!pending());
   events.keyup({key:'Escape'});
   assert.ok(elements.back.hidden && !cut.hidden && !animate.hidden);
   const restored = tick(80);
   assert.equal(restored[0][3], null);
-  assert.deepEqual(restored[1], zoomed[1]);
+  assert.equal(restored[1][0], '#2684ff');
+  assert.deepEqual(restored[1][2], zoomed[2].slice(contourStart));
   assert.ok(pending());
   cut.onclick();
   tick(100);
@@ -202,12 +202,12 @@ test('pan dibatasi setelah digunting dan kembali bebas setelah tombol kembali', 
   }
   for (let i = 0; i < 4; i++) elements.out.onclick();
   pan(899,599);
-  visible(tick(40)[1][2]);
+  visible(tick(40)[0][2]);
   events.wheel({clientX:899,clientY:599,deltaY:-5000,preventDefault() {}});
   pan(880,580);
   tick(60);
   reset.onclick();
-  visible(tick(80)[1][2]);
+  visible(tick(80)[0][2]);
   back.onclick();
   pan(899,599);
   assert.ok(tick(100)[1][2].some(([x,y]) => x > 900 || y > 600));

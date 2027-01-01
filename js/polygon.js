@@ -166,5 +166,52 @@ const Polygon = (() => {
     }
   }
 
-  return {random, area};
+  // Isi setiap baris di antara pasangan sisi vertikal. Titik poligon
+  // selalu berada di simpul grid sehingga satu petak utuh di dalam atau di luar.
+  function interiorGrid(points) {
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+    const left = Math.min(...xs), right = Math.max(...xs);
+    const top = Math.min(...ys), bottom = Math.max(...ys);
+    const rows = [];
+    for (let v = top; v < bottom; v++) {
+      const cuts = [];
+      for (let i = 0; i < points.length; i++) {
+        const [x, y] = points[i];
+        const y2 = points[(i + 1) % points.length][1];
+        if ((y > v) !== (y2 > v)) cuts.push(x);
+      }
+      cuts.sort((a, b) => a - b);
+      const row = new Uint8Array(right - left);
+      for (let i = 0; i < cuts.length; i += 2) {
+        row.fill(1, cuts[i] - left, cuts[i + 1] - left);
+      }
+      rows.push(row);
+    }
+    const contains = (u, v) => rows[v - top]?.[u - left] === 1;
+
+    // Hanya sisi yang dipakai dua petak menjadi garis interior. Satukan
+    // segmen segaris hingga mencapai tepi atau celah pada bentuk berlekuk.
+    const lines = [];
+    for (let v = top + 1; v < bottom; v++) {
+      let u = left;
+      while (u < right) {
+        const start = u;
+        while (u < right && contains(u, v - 1) && contains(u, v)) u++;
+        if (u > start) lines.push([start, v, u, v]);
+        u++;
+      }
+    }
+    for (let u = left + 1; u < right; u++) {
+      let v = top;
+      while (v < bottom) {
+        const start = v;
+        while (v < bottom && contains(u - 1, v) && contains(u, v)) v++;
+        if (v > start) lines.push([u, start, u, v]);
+        v++;
+      }
+    }
+    return {lines, contains};
+  }
+
+  return {random, area, interiorGrid};
 })();
