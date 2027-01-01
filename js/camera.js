@@ -5,6 +5,7 @@ function createCamera(canvas, onChange) {
   const MIN_ZOOM = 0.25;
   const MAX_ZOOM = 4;
   let width, height, ox, oy, zoom = DEFAULT_ZOOM;
+  let preferredZoom = DEFAULT_ZOOM;
   let pointer = null, drag = null, lastMiddle = null;
 
   function screen(u, v) {
@@ -146,6 +147,7 @@ function createCamera(canvas, onChange) {
 
   function zoomAt(factor, p = {x:width / 2, y:height / 2}) {
     const scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+    preferredZoom = scale;
     const ratio = scale / zoom;
     if (ratio !== 1) {
       ox = p.x - (p.x - ox) * ratio;
@@ -181,13 +183,31 @@ function createCamera(canvas, onChange) {
     const changed = ox !== width / 2 || oy !== height / 2 || zoom !== DEFAULT_ZOOM;
     ox = width / 2;
     oy = height / 2;
-    zoom = DEFAULT_ZOOM;
+    preferredZoom = zoom = DEFAULT_ZOOM;
     updateZoom();
     refresh(changed);
   }
 
+  // Hitung batas setelah proyeksi. Setiap denah memakai zoom pilihan pengguna
+  // sebagai batas atas agar zoom otomatis tidak terus mengecil.
+  function fit(points) {
+    const projected = points.map(([u, v]) => screen(u, v));
+    const xs = projected.map(p => p[0]), ys = projected.map(p => p[1]);
+    const left = Math.min(...xs), right = Math.max(...xs);
+    const top = Math.min(...ys), bottom = Math.max(...ys);
+    const scale = Math.max(MIN_ZOOM, Math.min(preferredZoom,
+      zoom * (width - 40) / (right - left),
+      zoom * (height - 96) / (bottom - top)));
+    ox = width / 2 + (ox - (left + right) / 2) * scale / zoom;
+    oy = height / 2 + (oy - (top + bottom) / 2) * scale / zoom;
+    zoom = scale;
+    if (drag) grip();
+    updateZoom();
+    refresh(true);
+  }
+
   return {
-    screen, world, resize,
+    screen, world, resize, fit,
     get width() { return width; },
     get height() { return height; },
     get zoom() { return zoom; }

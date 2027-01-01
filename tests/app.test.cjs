@@ -13,7 +13,7 @@ function loadApp() {
   const events = {}, elements = {}, strokes = [];
   let frame, idle, path;
   const ctx = {
-    setTransform() {}, fillRect() {}, closePath() {}, fill() {},
+    setTransform() {}, fillRect() {}, ellipse() {}, closePath() {}, fill() {},
     beginPath() { path = []; },
     moveTo(x, y) { path.push([x, y]); },
     lineTo(x, y) { path.push([x, y]); },
@@ -98,4 +98,18 @@ test('poligon, FPS dan animasi sesuai kebutuhan', () => {
   idle();
   assert.equal(elements.fps.textContent, '0 FPS');
   assert.ok(!pending());
+});
+
+test('batas kota tetap di dalam layar dan reset mengembalikan zoom awal', () => {
+  const {elements, tick} = loadApp();
+  tick(0);
+  for (let i = 1; i <= 50; i++) {
+    elements.polygon.onclick();
+    const [, , path] = tick(i * 16)[1];
+    for (const [x, y] of path) {
+      assert.ok(x >= 19.99 && x <= 880.01 && y >= 47.99 && y <= 552.01);
+    }
+  }
+  elements.reset.onclick();
+  assert.equal(elements.level.value, '200%');
 });

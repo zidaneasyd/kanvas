@@ -25,12 +25,20 @@
   watchDensity();
   new ResizeObserver(resize).observe(canvas);
 
-  let polygon = null;
+  let plan = null;
+  let anchor, fittedCenter;
   document.getElementById('polygon').onclick = () => {
     const center = camera.world(camera.width / 2, camera.height / 2);
-    polygon = Polygon.random(center, polygon);
-    document.getElementById('area').textContent = 'Luas ' + Polygon.area(polygon) + ' petak';
-    renderer.setPolygon(polygon);
+    // Mengacak ulang di lokasi yang sama tidak boleh menggeser kota sedikit demi sedikit.
+    if (!fittedCenter || center.some((v, i) => Math.abs(v - fittedCenter[i]) > 1e-6)) {
+      anchor = center;
+    }
+    const compact = camera.width < 552 || camera.height < 352;
+    plan = Polygon.town(anchor, plan?.points, compact);
+    camera.fit(plan.points);
+    fittedCenter = camera.world(camera.width / 2, camera.height / 2);
+    document.getElementById('area').textContent = 'Luas ' + Polygon.area(plan.points) + ' petak';
+    renderer.setTown(plan);
   };
 
   const animation = document.getElementById('animate');

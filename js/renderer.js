@@ -2,7 +2,7 @@
 
 function createRenderer(ctx, camera, fps, render) {
   const {screen, world} = camera;
-  let tile = null, polygon = null, frame = null, animating = false;
+  let tile = null, town = null, frame = null, animating = false;
 
   function setTile(next, cameraChanged = false) {
     if (!cameraChanged && next?.[0] === tile?.[0] && next?.[1] === tile?.[1]) return;
@@ -16,8 +16,8 @@ function createRenderer(ctx, camera, fps, render) {
     requestDraw();
   }
 
-  function setPolygon(points) {
-    polygon = points;
+  function setTown(plan) {
+    town = plan;
     requestDraw();
   }
 
@@ -81,13 +81,17 @@ function createRenderer(ctx, camera, fps, render) {
     ctx.strokeStyle = '#3b3b3b';
     ctx.stroke();
 
+    if (town) drawTown(ctx, camera, town);
     if (tile) {
       traceRect(tile[0], tile[1], 1, 1);
+      ctx.globalAlpha = town ? 0.5 : 1;
       ctx.fillStyle = animating ? `hsl(0 0% ${22 + 6 * Math.sin(time / 300)}%)` : '#292929';
       ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
-    if (polygon) {
+    if (town) {
+      const polygon = town.points;
       ctx.beginPath();
       ctx.moveTo(...screen(...polygon[0]));
       for (let i = 1; i < polygon.length; i++) ctx.lineTo(...screen(...polygon[i]));
@@ -99,5 +103,5 @@ function createRenderer(ctx, camera, fps, render) {
     updateStats(time, performance.now() - start);
   }
 
-  return {requestDraw, setAnimating, setTile, setPolygon};
+  return {requestDraw, setAnimating, setTile, setTown};
 }

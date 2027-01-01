@@ -25,21 +25,26 @@ test('luas poligon berlekuk sama untuk kedua arah putaran', () => {
 
 test('hasil yang sama dengan poligon sebelumnya diacak ulang', () => {
   const center = [10, -20];
-  const first = loadPolygon().random(center);
-  const next = loadPolygon().random(center, first);
+  const first = loadPolygon().town(center).points;
+  const next = loadPolygon().town(center, first).points;
   assert.notEqual(JSON.stringify(first), JSON.stringify(next));
 });
 
 test('poligon mengikuti grid tanpa persilangan dan dibatasi 32 × 32 petak', () => {
-  const {random, area} = loadPolygon();
+  const {town, area} = loadPolygon();
   const center = [-13.2, 27.7];
   for (let n = 0; n < 500; n++) {
-    const points = random(center);
+    const compact = n % 2 === 0;
+    const {points, blocks} = town(center, null, compact);
+    assert.equal(area(points), blocks.reduce((sum, b) => sum + b.w * b.h, 0));
+    assert.equal(blocks.filter(b => b.kind === 'square').length, 1);
+    assert.ok(blocks.some(b => b.kind === 'park'));
+    assert.ok(blocks.some(b => b.kind === 'houses'));
     assert.ok(points.length >= 6);
     for (const axis of [0, 1]) {
       const values = points.map(p => p[axis]);
       const min = Math.min(...values), max = Math.max(...values);
-      assert.ok(max - min <= 32);
+      assert.ok(max - min <= (compact ? 16 : 32));
       assert.equal(Math.round((min + max) / 2), Math.round(center[axis]));
     }
 
