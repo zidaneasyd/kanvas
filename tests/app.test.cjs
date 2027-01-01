@@ -11,17 +11,22 @@ function loadApp(width = 900, height = 600) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
   const events = {}, elements = {}, strokes = [];
-  let frame, idle, path;
+  let frame, idle, path, clip = null;
+  const state = [];
   const ctx = {
     setTransform() {}, fillRect() {}, closePath() {}, fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang boleh diisi"); },
+    save() { state.push(clip); },
+    clip() { clip = path; },
+    restore() { clip = state.pop(); },
     beginPath() { path = []; },
     moveTo(x, y) { path.push([x, y]); },
     lineTo(x, y) { path.push([x, y]); },
-    stroke() { strokes.push([this.strokeStyle, this.lineWidth, path]); }
+    stroke() { strokes.push([this.strokeStyle, this.lineWidth, path, clip]); }
   };
   const listen = (event, fn) => { events[event] = fn; };
   for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) {
     elements[id] = {
+      hidden: html.includes('id="' + id + '" hidden'),
       getAttribute(name) { return this[name]; },
       setAttribute(name, value) { this[name] = value; }
     };
@@ -127,4 +132,44 @@ test('layar kecil menyesuaikan zoom tanpa memperkecil batas map', () => {
       assert.ok(x >= 19.99 && x <= 300.01 && y >= 47.99 && y <= 520.01);
     }
   }
+});
+
+test('gunting menyisakan grid di dalam poligon dan menghentikan animasi hingga kembali', () => {
+  const {elements, events, tick, pending} = loadApp();
+  const {cut, polygon, tools, animate, kanvas} = elements;
+  tick(0);
+  assert.ok(cut.hidden);
+  cut.onclick();
+  assert.ok(!tools.hidden && !pending());
+  polygon.onclick();
+  assert.ok(!cut.hidden);
+  animate.onclick();
+  const before = tick(20);
+  assert.ok(pending());
+  assert.equal(before[0][3], null);
+  cut.onclick();
+  assert.ok(tools.hidden);
+  const [grid, boundary] = tick(40);
+  assert.ok(!pending());
+  assert.deepEqual(grid[3], boundary[2]);
+  assert.deepEqual(boundary, before[1]);
+  assert.equal(boundary[3], null);
+  kanvas.onpointermove({clientX: 2, clientY: 2, pointerType:'mouse', isPrimary:true});
+  assert.ok(!pending());
+  events.wheel({clientX:450, clientY:300, deltaY:-100, preventDefault() {}});
+  const zoomed = tick(60);
+  assert.notDeepEqual(zoomed[1], boundary);
+  assert.deepEqual(zoomed[0][3], zoomed[1][2]);
+  assert.ok(!pending());
+  events.keyup({key:'Escape'});
+  assert.ok(!tools.hidden);
+  const restored = tick(80);
+  assert.equal(restored[0][3], null);
+  assert.deepEqual(restored[1], zoomed[1]);
+  assert.ok(pending());
+  cut.onclick();
+  tick(100);
+  events.dblclick();
+  assert.ok(!tools.hidden);
+  assert.equal(tick(120)[0][3], null);
 });

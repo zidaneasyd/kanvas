@@ -25,6 +25,8 @@
   watchDensity();
   new ResizeObserver(resize).observe(canvas);
 
+  const tools = document.getElementById('tools');
+  const cut = document.getElementById('cut');
   let polygon = null;
   let anchor, fittedCenter;
   document.getElementById('polygon').onclick = () => {
@@ -38,7 +40,24 @@
     fittedCenter = camera.world(camera.width / 2, camera.height / 2);
     document.getElementById('area').textContent = 'Luas ' + Polygon.area(polygon) + ' petak';
     renderer.setPolygon(polygon);
+    cut.hidden = false;
   };
+
+  cut.onclick = () => {
+    if (!polygon || tools.hidden) return;
+    renderer.setCut(true);
+    tools.hidden = true;
+  };
+
+  function restoreGrid() {
+    if (!tools.hidden) return;
+    renderer.setCut(false);
+    tools.hidden = false;
+  }
+  document.addEventListener('keyup', e => {
+    if (e.key === 'Escape') restoreGrid();
+  });
+  canvas.addEventListener('dblclick', restoreGrid);
 
   const animation = document.getElementById('animate');
   animation.onclick = () => {

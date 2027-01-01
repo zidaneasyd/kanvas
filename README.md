@@ -14,6 +14,7 @@ Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows a
 - Gulir untuk zoom di posisi kursor. Tombol − dan + memperbesar atau memperkecil dari tengah layar.
 - Klik tengah dua kali, tekan 0, atau gunakan tombol reset untuk kembali ke tengah pada 200%.
 - Klik ikon poligon untuk membuat poligon acak tanpa isian hingga 64 × 64 petak. Setiap klik menyusun blok desa atau kota kecil, menghubungkannya lewat jalur bercabang, dan menambahkan dua hingga empat jalan keluar. Hanya kontur luarnya yang digambar. Kamera memusatkan poligon dan memperkecil zoom hingga 5% jika perlu, termasuk di layar ponsel. Luas mencakup semua petak di dalam garis biru 1 px.
+- Setelah poligon muncul, klik gunting di kiri atas untuk menyisakan garis luar dan grid di dalamnya. Pan dan zoom tetap berfungsi. Tekan Esc atau klik dua kali pada kanvas untuk mengembalikan grid dan kontrol tanpa mengacak poligon.
 - Klik gelombang di samping FPS untuk animasi berkelanjutan. Klik jeda untuk kembali ke mode sesuai kebutuhan. FPS turun ke nol saat kanvas diam.
 - Tombol Run di kanan atas belum memiliki fungsi.
 

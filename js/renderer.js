@@ -4,7 +4,28 @@ function createRenderer(ctx, camera, fps, render) {
   const {screen, world} = camera;
   let tile = null, polygon = null, frame = null, animating = false;
 
+  let cutBounds = null;
+
+  function setCut(active) {
+    if (active && !polygon) return;
+    if (active) {
+      const us = polygon.map(p => p[0]), vs = polygon.map(p => p[1]);
+      cutBounds = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+      clearTimeout(statsTimer);
+      samples.length = 0;
+      lastUpdate = -Infinity;
+    } else {
+      cutBounds = null;
+    }
+    tile = null;
+    requestDraw();
+  }
+
   function setTile(next, cameraChanged = false) {
+    if (cutBounds) {
+      if (cameraChanged) requestDraw();
+      return;
+    }
     if (!cameraChanged && next?.[0] === tile?.[0] && next?.[1] === tile?.[1]) return;
     tile = next;
     requestDraw();
@@ -55,19 +76,14 @@ function createRenderer(ctx, camera, fps, render) {
     }, 1000);
   }
 
-  function draw(time) {
-    const start = performance.now();
-    const {width, height} = camera;
-    frame = null;
-    if (animating) requestDraw();
-    ctx.fillStyle = '#121212';
-    ctx.fillRect(0, 0, width, height);
+  function tracePolygon() {
+    ctx.beginPath();
+    ctx.moveTo(...screen(...polygon[0]));
+    for (let i = 1; i < polygon.length; i++) ctx.lineTo(...screen(...polygon[i]));
+    ctx.closePath();
+  }
 
-    // Culling: batas tiap sumbu berasal dari dua sudut layar yang berlawanan.
-    const u0 = Math.floor(world(0, 0)[0]) - 1;
-    const u1 = Math.ceil(world(width, height)[0]) + 1;
-    const v0 = Math.floor(world(width, 0)[1]) - 1;
-    const v1 = Math.ceil(world(0, height)[1]) + 1;
+  function drawGrid(u0, u1, v0, v1) {
     ctx.beginPath();
     for (let u = u0; u <= u1; u++) {
       ctx.moveTo(...screen(u, v0));
@@ -80,6 +96,31 @@ function createRenderer(ctx, camera, fps, render) {
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#3b3b3b';
     ctx.stroke();
+  }
+
+  function draw(time) {
+    const start = performance.now();
+    const {width, height} = camera;
+    frame = null;
+    if (animating && !cutBounds) requestDraw();
+    ctx.fillStyle = '#121212';
+    ctx.fillRect(0, 0, width, height);
+
+    if (cutBounds) {
+      // Gambar hanya rentang petak poligon. Klip juga mengikuti setiap lekukan.
+      ctx.save();
+      tracePolygon();
+      ctx.clip();
+      drawGrid(...cutBounds);
+      ctx.restore();
+    } else {
+      // Culling: batas tiap sumbu berasal dari dua sudut layar yang berlawanan.
+      const u0 = Math.floor(world(0, 0)[0]) - 1;
+      const u1 = Math.ceil(world(width, height)[0]) + 1;
+      const v0 = Math.floor(world(width, 0)[1]) - 1;
+      const v1 = Math.ceil(world(0, height)[1]) + 1;
+      drawGrid(u0, u1, v0, v1);
+    }
 
     if (tile) {
       traceRect(tile[0], tile[1], 1, 1);
@@ -88,16 +129,13 @@ function createRenderer(ctx, camera, fps, render) {
     }
 
     if (polygon) {
-      ctx.beginPath();
-      ctx.moveTo(...screen(...polygon[0]));
-      for (let i = 1; i < polygon.length; i++) ctx.lineTo(...screen(...polygon[i]));
-      ctx.closePath();
+      tracePolygon();
       ctx.strokeStyle = '#2684ff';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
-    updateStats(time, performance.now() - start);
+    if (!cutBounds) updateStats(time, performance.now() - start);
   }
 
-  return {requestDraw, setAnimating, setTile, setPolygon};
+  return {requestDraw, setAnimating, setTile, setPolygon, setCut};
 }

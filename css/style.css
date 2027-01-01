@@ -3,8 +3,10 @@ body { margin: 0; overflow: hidden }
 canvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
          touch-action: none; cursor: grab; user-select: none }
 canvas.drag { cursor: grabbing }
-.controls { position: fixed; display: flex;
-  top: calc(4px + env(safe-area-inset-top));
+#cut, .controls { position: fixed; top: calc(4px + env(safe-area-inset-top)) }
+#cut { left: calc(4px + env(safe-area-inset-left)) }
+#cut[hidden], #tools[hidden] { display: none }
+.controls { display: flex;
   right: calc(4px + env(safe-area-inset-right)) }
 button { display: grid; place-items: center; width: 32px; height: 32px;
   padding: 0; border: 0; background: transparent; color: #ccc;

@@ -12,6 +12,14 @@
 </head>
 <body>
 <canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera."></canvas>
+<div id="tools">
+<button id="cut" hidden title="Potong grid di luar poligon (Esc untuk kembali)" aria-label="Potong grid di luar poligon">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="6" cy="6" r="3"/>
+    <circle cx="6" cy="18" r="3"/>
+    <path d="M8.1 8.1 21 21M8.1 15.9 21 3"/>
+  </svg>
+</button>
 <div role="group" aria-label="Kontrol kanvas" class="controls">
   <button id="out" title="Perkecil" aria-label="Perkecil">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
@@ -52,5 +60,6 @@
   <span id="area"></span>
 </div>
 <div id="notice" role="status"></div>
+</div>
 </body>
 </html>
