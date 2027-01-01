@@ -3,25 +3,209 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kanvas Kosong</title>
+  <title>Grid Isometrik</title>
   <style>
-    :root { color-scheme: dark; --background: #121212 }
-    body { margin: 0; background: var(--background) }
-    canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; background: var(--background) }
+    :root { color-scheme: dark; background: #121212 }
+    body { margin: 0; overflow: hidden }
+    canvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
+             touch-action: none; cursor: grab; user-select: none }
+    canvas.drag { cursor: grabbing }
   </style>
 </head>
 <body>
-  <canvas id="kanvas" aria-label="Kanvas kosong"></canvas>
-  <script>
-    const canvas = document.getElementById('kanvas');
-    function resizeCanvas() {
-      const scale = window.devicePixelRatio || 1;
-      canvas.width = Math.round(canvas.clientWidth * scale);
-      canvas.height = Math.round(canvas.clientHeight * scale);
-      canvas.getContext('2d').scale(scale, scale);
-    }
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
-  </script>
+<canvas id="kanvas" aria-label="Grid isometrik. Seret untuk menggeser, gulir untuk zoom, tekan 0 untuk kembali ke tengah."></canvas>
+<script>
+'use strict';
+const canvas = document.getElementById('kanvas');
+const ctx = canvas.getContext('2d', {alpha: false});
+let width, height, density, ox, oy, zoom = 1;
+let pointer = null, drag = null, tile = null, pending = false;
+
+function screen(u, v) {
+  return [ox + (u - v) * 32 * zoom, oy + (u + v) * 16 * zoom];
+}
+
+function world(x, y) {
+  const a = (x - ox) / (32 * zoom);
+  const b = (y - oy) / (16 * zoom);
+  return [(b + a) / 2, (b - a) / 2];
+}
+
+function inside(p) {
+  return p.x >= 0 && p.x < width && p.y >= 0 && p.y < height;
+}
+
+function refresh(cameraChanged = false) {
+  const next = pointer && inside(pointer) ? world(pointer.x, pointer.y).map(Math.floor) : null;
+  if (!cameraChanged && next?.[0] === tile?.[0] && next?.[1] === tile?.[1]) return;
+  tile = next;
+  if (!pending) {
+    pending = true;
+    requestAnimationFrame(draw);
+  }
+}
+
+function draw() {
+  pending = false;
+  ctx.fillStyle = '#121212';
+  ctx.fillRect(0, 0, width, height);
+
+  // Culling: batas tiap sumbu berasal dari dua sudut layar yang berlawanan.
+  const u0 = Math.floor(world(0, 0)[0]) - 1;
+  const u1 = Math.ceil(world(width, height)[0]) + 1;
+  const v0 = Math.floor(world(width, 0)[1]) - 1;
+  const v1 = Math.ceil(world(0, height)[1]) + 1;
+  ctx.beginPath();
+  for (let u = u0; u <= u1; u++) {
+    ctx.moveTo(...screen(u, v0));
+    ctx.lineTo(...screen(u, v1));
+  }
+  for (let v = v0; v <= v1; v++) {
+    ctx.moveTo(...screen(u0, v));
+    ctx.lineTo(...screen(u1, v));
+  }
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#3b3b3b';
+  ctx.stroke();
+
+  if (tile) {
+    const [u, v] = tile;
+    ctx.beginPath();
+    ctx.moveTo(...screen(u, v));
+    ctx.lineTo(...screen(u + 1, v));
+    ctx.lineTo(...screen(u + 1, v + 1));
+    ctx.lineTo(...screen(u, v + 1));
+    ctx.closePath();
+    ctx.fillStyle = '#292929';
+    ctx.fill();
+  }
+}
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  if (width === rect.width && height === rect.height && ratio === density) return;
+  width = rect.width;
+  height = rect.height;
+  density = ratio;
+  ox ??= width / 2;
+  oy ??= height / 2;
+  canvas.width = Math.round(width * density);
+  canvas.height = Math.round(height * density);
+  ctx.setTransform(density, 0, 0, density, 0, 0);
+  refresh(true);
+}
+
+function watchDensity() {
+  resize();
+  matchMedia('(resolution: ' + density + 'dppx)').addEventListener('change', watchDensity, {once:true});
+}
+watchDensity();
+new ResizeObserver(resize).observe(canvas);
+
+function position(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {id:e.pointerId, type:e.pointerType, x:e.clientX - rect.left, y:e.clientY - rect.top};
+}
+
+function grip() {
+  drag.dx = pointer.x - ox;
+  drag.dy = pointer.y - oy;
+}
+
+function release() {
+  if (!drag) return;
+  const id = drag.id;
+  drag = null;
+  canvas.classList.remove('drag');
+  if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+}
+
+function cancel() {
+  release();
+  pointer = null;
+  refresh();
+}
+
+canvas.onpointerdown = e => {
+  if (drag || !e.isPrimary || e.button !== 0) return;
+  const p = position(e);
+  if (!inside(p)) return;
+  pointer = p;
+  drag = {id:p.id};
+  grip();
+  canvas.classList.add('drag');
+  try { canvas.setPointerCapture(p.id); } catch { /* Geser di dalam kanvas saja. */ }
+  refresh();
+};
+
+function finish(e) {
+  release();
+  pointer = e.pointerType === 'touch' ? null : position(e);
+  refresh();
+}
+
+canvas.onpointermove = e => {
+  if (drag) {
+    if (drag.id !== e.pointerId) return;
+    if (!(e.buttons & 1)) return finish(e);
+    pointer = position(e);
+    if (!inside(pointer) && !canvas.hasPointerCapture(drag.id)) return cancel();
+    const x = pointer.x - drag.dx, y = pointer.y - drag.dy;
+    const changed = x !== ox || y !== oy;
+    ox = x;
+    oy = y;
+    refresh(changed);
+  } else if (e.isPrimary && e.pointerType !== 'touch') {
+    pointer = position(e);
+    refresh();
+  }
+};
+canvas.onpointerup = e => {
+  if (drag?.id === e.pointerId) finish(e);
+};
+canvas.onpointerleave = e => {
+  if (pointer?.id !== e.pointerId) return;
+  if (drag && canvas.hasPointerCapture(e.pointerId)) {
+    pointer = position(e);
+    refresh();
+  } else cancel();
+};
+canvas.onpointercancel = e => {
+  if (pointer?.id === e.pointerId) cancel();
+};
+canvas.onlostpointercapture = e => {
+  if (drag?.id === e.pointerId && !canvas.hasPointerCapture(e.pointerId)) cancel();
+};
+window.addEventListener('blur', cancel);
+document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = position(e);
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1;
+  const scale = Math.min(4, Math.max(0.25, zoom * Math.exp(-0.0015 * e.deltaY * unit)));
+  const ratio = scale / zoom;
+  if (ratio !== 1) {
+    ox = p.x - (p.x - ox) * ratio;
+    oy = p.y - (p.y - oy) * ratio;
+    zoom = scale;
+    if (drag) grip();
+  }
+  if (!drag) pointer = {...p, id:pointer?.id ?? 1, type:'mouse'};
+  refresh(ratio !== 1);
+}, {passive:false});
+
+window.addEventListener('keydown', e => {
+  if (e.key !== '0' || e.ctrlKey || e.metaKey || e.altKey) return;
+  release();
+  if (pointer?.type === 'touch') pointer = null;
+  const changed = ox !== width / 2 || oy !== height / 2 || zoom !== 1;
+  ox = width / 2;
+  oy = height / 2;
+  zoom = 1;
+  refresh(changed);
+});
+</script>
 </body>
 </html>
