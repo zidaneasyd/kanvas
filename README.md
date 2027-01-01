@@ -13,7 +13,7 @@ Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows a
 - Seret dengan tombol tengah mouse, jari, atau pena untuk menggeser kamera.
 - Gulir untuk zoom di posisi kursor. Tombol − dan + memperbesar atau memperkecil dari tengah layar.
 - Klik tengah dua kali, tekan 0, atau gunakan tombol reset untuk kembali ke tengah pada 200%.
-- Klik ikon poligon untuk membuat poligon acak tanpa isian hingga 32 × 32 petak. Klik lagi untuk mengubah arah, proporsi, jumlah cabang, dan kedalaman lekukan. Kamera memusatkan poligon dan memperkecil zoom jika perlu. Luas mencakup semua petak di dalam garis biru 1 px.
+- Klik ikon poligon untuk membuat poligon acak tanpa isian hingga 32 × 32 petak. Setiap klik menyusun ulang bentuk tapak dari area lebar, undakan, dan penghubung sempit. Hanya kontur luarnya yang digambar. Kamera memusatkan poligon dan memperkecil zoom jika perlu. Luas mencakup semua petak di dalam garis biru 1 px.
 - Klik gelombang di samping FPS untuk animasi berkelanjutan. Klik jeda untuk kembali ke mode sesuai kebutuhan. FPS turun ke nol saat kanvas diam.
 - Tombol Run di kanan atas belum memiliki fungsi.
 

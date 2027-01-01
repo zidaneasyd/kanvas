@@ -12,29 +12,60 @@ const Polygon = (() => {
   }
 
   const rand = n => Math.floor(Math.random() * n);
-  const angle = () => Math.random() * Math.PI * 2;
+  const between = (low, high) => low + rand(high - low + 1);
 
-  // Bentuk dasar memanjang atau melebar dengan orientasi acak.
-  // Gelombang besar membentuk cabang dan teluk, yang kecil merinci tepinya.
+  // Bagi panjang tapak menjadi sayap dan celah untuk jalur penghubung.
   function region(size) {
-    const direction = angle();
-    const cos = Math.cos(direction), sin = Math.sin(direction);
-    const aspect = 0.4 + Math.random() * 0.6;
-    const radius = size * (0.29 + Math.random() * 0.11);
-    const lobes = 2 + rand(4);
-    const a = angle(), b = angle(), c = angle();
-    const depth = 0.19 + Math.random() * 0.26;
+    const compact = size === 16;
+    const length = size - rand(compact ? 3 : 7);
+    const width = between(Math.ceil(length * 0.45), length);
+    const open = !compact && rand(4) === 0;
+    const count = compact || open ? 3 : between(3, 5);
+    const bays = Array(count).fill(3);
+    const gaps = Array(count - 1).fill(compact ? 1 : 2);
+    const extra = length - 3 * count - gaps[0] * gaps.length;
+    for (let i = 0; i < extra; i++) {
+      const parts = rand(4) < (open ? 3 : 1) ? gaps : bays;
+      parts[rand(parts.length)]++;
+    }
+
     const cells = new Set();
-    for (let v = 0; v < size; v++) {
-      for (let u = 0; u < size; u++) {
-        const x = u + 0.5 - size / 2, y = v + 0.5 - size / 2;
-        const dx = x * cos + y * sin;
-        const dy = (y * cos - x * sin) / aspect;
-        const t = Math.atan2(dy, dx);
-        const limit = radius * (1 + depth * Math.cos(lobes*t + a)
-          + 0.17 * Math.sin((lobes+2)*t + b) + 0.09 * Math.cos(9*t + c));
-        if (dx*dx + dy*dy <= limit*limit) cells.add(v * size + u);
+    const flip = rand(2), swap = rand(2);
+    function add(left, top, right, bottom) {
+      for (let y = top; y < bottom; y++) {
+        for (let x = left; x < right; x++) {
+          const v = flip ? length - 1 - y : y;
+          cells.add(swap ? x * size + v : v * size + x);
+        }
       }
+    }
+
+    // Variasikan lebar sayap dan posisi undakan di tepinya.
+    let top = 0;
+    const wings = bays.map((height, i) => {
+      const inset = Math.floor(width * 0.26);
+      const left = rand(inset + 1), right = width - rand(inset + 1);
+      const bottom = top + height;
+      add(left, top, right, bottom);
+      const step = between(1, Math.floor(height / 2));
+      const y = rand(2) ? top + step : top;
+      if (rand(2)) add(0, y, left, y + height - step);
+      else add(right, y, width, y + height - step);
+      top = bottom + (gaps[i] || 0);
+      return {left, right, bottom};
+    });
+
+    // Sambungkan sayap berurutan pada sisi yang bergantian atau di tengah.
+    let side = rand(2);
+    for (let i = 1; i < count; i++) {
+      const a = wings[i-1], b = wings[i];
+      const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+      const span = right - left;
+      const min = compact ? 2 : 3;
+      const w = open ? min : between(min, Math.max(min, Math.floor(span * 0.72)));
+      if (rand(4)) side = 1 - side;
+      const start = rand(4) ? (side ? right - w : left) : between(left, right - w);
+      add(start, a.bottom, start + w, a.bottom + gaps[i-1]);
     }
     return cells;
   }

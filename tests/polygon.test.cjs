@@ -79,3 +79,33 @@ test('variasi kontur meliputi bentuk memanjang, lebar dan berlekuk dalam', () =>
   }
   assert.ok(elongated && broad && indented);
 });
+
+test('tapak memiliki sisi panjang dan penghubung yang menyempit', () => {
+  const {random} = loadPolygon();
+  for (let n = 0; n < 100; n++) {
+    const compact = n % 2 === 0;
+    const points = random([0, 0], null, compact);
+    const lengths = points.map(([x,y], i) => {
+      const [u,v] = points[(i + 1) % points.length];
+      return Math.abs(x-u) + Math.abs(y-v);
+    });
+    assert.ok(Math.max(...lengths) >= (compact ? 4 : 7));
+    // Ukur lebar tapak pada setiap baris, di kedua orientasi.
+    const hasNeck = [0, 1].some(axis => {
+      const rows = points.map(p => p[axis]);
+      const widths = [];
+      for (let row = Math.min(...rows); row < Math.max(...rows); row++) {
+        const cuts = [];
+        points.forEach((p, i) => {
+          const q = points[(i + 1) % points.length];
+          if ((p[axis] > row) !== (q[axis] > row)) cuts.push(p[1-axis]);
+        });
+        if (cuts.length !== 2) return false;
+        widths.push(Math.abs(cuts[0] - cuts[1]));
+      }
+      return widths.some((w, i) =>
+        widths.slice(0, i).some(a => a > w) && widths.slice(i+1).some(b => b > w));
+    });
+    assert.ok(hasNeck);
+  }
+});
