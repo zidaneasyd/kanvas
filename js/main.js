@@ -30,8 +30,58 @@
   const back = document.getElementById('back');
   const editing = ['cut', 'polygon', 'run', 'animate', 'fps', 'render'].map(id => document.getElementById(id));
   let polygon = null;
+  const {player} = renderer;
+  const follow = document.getElementById('follow');
+  const footprint = document.getElementById('footprint');
+  let following = false;
+  function updateControls() {
+    follow.disabled = footprint.disabled = !player.ready;
+    if (!player.ready) following = false;
+    follow.setAttribute('aria-pressed', String(following));
+    follow.title = following ? 'Kembali ke kamera manual (C)' : 'Ikuti karakter pada 200% (C)';
+    camera.setFollow(following);
+  }
+  follow.onclick = () => {
+    if (!player.ready) return;
+    following = !following;
+    updateControls();
+  };
+  footprint.onclick = () => {
+    const enabled = footprint.getAttribute('aria-pressed') !== 'true';
+    footprint.setAttribute('aria-pressed', String(enabled));
+    renderer.setFootprint(enabled);
+  };
+  bindCharacterControls(player, follow.onclick, footprint.onclick);
+  updateControls();
+
+  const upload = document.getElementById('upload');
+  const fileInput = document.getElementById('characterFile');
+  upload.onclick = () => {
+    player.stop();
+    fileInput.click();
+  };
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    fileInput.value = '';
+    upload.disabled = true;
+    try {
+      const asset = readCharacterAsset(JSON.parse(await file.text()));
+      player.setAppearance(asset);
+      updateControls();
+      const label = asset.name + ' · ' + asset.image.width + ' × ' + asset.image.height + ' px';
+      upload.title = 'Ganti karakter · ' + label;
+      notify(label + (player.ready ? ' · WASD / panah · C untuk kamera' : ' · Buat poligon untuk bermain'));
+    } catch (error) {
+      notify(error instanceof SyntaxError ? 'Berkas JSON tidak valid.' : error.message);
+    } finally {
+      upload.disabled = false;
+    }
+  };
+
   let anchor, fittedCenter;
   document.getElementById('polygon').onclick = () => {
+    if (following) camera.setFollow(false);
     const center = camera.world(camera.width / 2, camera.height / 2);
     // Mengacak ulang di lokasi yang sama tidak boleh menggeser poligon sedikit demi sedikit.
     if (!fittedCenter || center.some((v, i) => Math.abs(v - fittedCenter[i]) > 1e-6)) {
@@ -42,6 +92,7 @@
     fittedCenter = camera.world(camera.width / 2, camera.height / 2);
     document.getElementById('area').textContent = 'Luas ' + Polygon.area(polygon) + ' petak';
     renderer.setPolygon(polygon);
+    updateControls();
     cut.hidden = false;
   };
 
@@ -75,13 +126,18 @@
 
   const fullscreen = document.getElementById('fullscreen');
   const notice = document.getElementById('notice');
+  let noticeTimer;
+  function notify(message) {
+    clearTimeout(noticeTimer);
+    notice.textContent = message;
+    noticeTimer = setTimeout(() => { notice.textContent = ''; }, 3500);
+  }
   fullscreen.onclick = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
     } catch {
-      notice.textContent = 'Layar penuh tidak tersedia di peramban ini.';
-      setTimeout(() => { notice.textContent = ''; }, 3000);
+      notify('Layar penuh tidak tersedia di peramban ini.');
     }
   };
   document.addEventListener('fullscreenchange', () => {

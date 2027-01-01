@@ -1,6 +1,6 @@
 # Kanvas
 
-Grid isometrik interaktif dengan pan, zoom, dan generator poligon datar.
+Grid isometrik interaktif dengan generator poligon dan kontrol karakter. Tahap 1 pada branch `procedural-sprite` menggunakan gambar statis dari JSON.
 
 ## Menjalankan
 
@@ -8,7 +8,27 @@ Buka `index.html` langsung dari folder proyek. Simpan folder `css` dan `js` di s
 
 Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows atau `python3 server.py` dengan Python 3.9+. Server lokal menggunakan port 8000 secara bawaan.
 
-## Kontrol
+## Karakter
+
+1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.
+2. Gunakan **WASD** atau **tombol panah**. Tekan dua tombol untuk arah diagonal. Kecepatan di bidang peta tetap 5 petak/detik. Saat menyentuh dinding, karakter bisa bergeser mengikuti sisinya. Batas berlaku pada grid penuh dan potongan.
+3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 200%. Tekan lagi untuk memulihkan tampilan manual. **H** atau ikon tapak menampilkan batas tabrakan segi enam selebar ¾ petak.
+
+Contoh format JSON minimal
+
+```json
+{
+  "name": "Contoh",
+  "palette": {"A": "#E1B584", "B": "#548086"},
+  "rows": [".A.", "BBB", "B.B"]
+}
+```
+
+Setiap simbol mewakili satu piksel. Titik berarti transparan. Semua baris harus sama panjang. Warna memakai format `#RRGGBB`. Titik kaki berada di tengah bentang piksel berwarna pada baris terbawah yang terisi. Skala gambar 2× sebelum zoom kamera. Saat berjalan ke kiri, gambar dicerminkan terhadap titik kaki. Delapan arah berlaku untuk gerakan. Format ini belum memuat pose arah atau frame animasi.
+
+Mengganti JSON mempertahankan posisi saat ini. Jika file gagal dibaca, karakter sebelumnya tetap aktif. Mengacak peta akan memindahkan karakter ke titik awal peta baru.
+
+## Kontrol kanvas
 
 - Seret dengan tombol tengah mouse, jari, atau pena untuk menggeser kamera.
 - Gulir untuk zoom di posisi kursor. Tombol − dan + memperbesar atau memperkecil dari tengah layar.
@@ -26,10 +46,14 @@ Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows a
 | Berkas | Tanggung jawab |
 | --- | --- |
 | `js/polygon.js` | Membentuk kontur acak di grid, menelusuri batas luar, dan menghitung luas dalam koordinat grid. |
-| `js/camera.js` | Mengubah koordinat layar dan grid, menangani pan, zoom, reset, dan pemilihan petak. |
+| `js/camera.js` | Mengubah koordinat layar dan grid, menangani pan, zoom, reset, pemilihan petak, dan kamera pengikut. |
+| `js/character/asset.js` | Memeriksa data JSON dan menggambar piksel sekali ke kanvas terpisah. |
+| `js/character/controller.js` | Mengolah input, waktu gerak, posisi, dan arah hadap. |
+| `js/character/collision.js` | Mencari titik awal, menguji lintasan tapak segi enam, dan menghitung pergeseran di dinding. |
+| `js/character/renderer.js` | Menggambar karakter dan tapaknya pada proyeksi kamera. |
 | `js/renderer.js` | Menjadwalkan frame, menggambar grid, sorotan dan poligon, serta mengukur FPS dan durasi gambar. |
 | `js/main.js` | Menghubungkan modul, ukuran kanvas, kepadatan piksel, dan tombol antarmuka. |
 
 ## Pengujian
 
-Dari folder proyek, jalankan `node --test tests/app.test.cjs tests/polygon.test.cjs` dengan Node.js 20 atau lebih baru. Tes menggunakan simulasi Canvas dan DOM serta generator acak dengan nilai awal tetap untuk pengujian geometri.
+Dari folder proyek, jalankan `node --test` dengan Node.js 20 atau lebih baru. Tes menggunakan simulasi Canvas dan DOM serta generator acak dengan nilai awal tetap untuk pengujian geometri.

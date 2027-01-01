@@ -9,6 +9,37 @@ function createCamera(canvas, onChange) {
   let pointer = null, drag = null, lastMiddle = null;
 
   let limits = null;
+  let manualView = null;
+
+  function centerOn(u, v) {
+    const [x, y] = project(u, v);
+    ox = width / 2 - x * zoom;
+    oy = height / 2 - y * zoom;
+  }
+
+  function setFollow(active) {
+    if (active === Boolean(manualView)) return;
+    release();
+    lastMiddle = null;
+    if (active) {
+      manualView = {center: world(width / 2, height / 2), zoom};
+      zoom = DEFAULT_ZOOM;
+      canvas.classList.add('following');
+    } else {
+      zoom = manualView.zoom;
+      centerOn(...manualView.center);
+      manualView = null;
+      canvas.classList.remove('following');
+    }
+    updateZoom();
+    refresh(true);
+  }
+
+  function track({u, v}) {
+    if (!manualView) return;
+    centerOn(u, v);
+    if (pointer) refresh();
+  }
 
   function project(u, v) {
     return [(u - v) * 32, (u + v) * 16];
@@ -83,7 +114,7 @@ function createCamera(canvas, onChange) {
 
   function refresh(cameraChanged = false) {
     if (width === undefined) return;
-    if (limits && cameraChanged) {
+    if (limits && cameraChanged && !manualView) {
       constrain();
       if (drag) grip();
     }
@@ -135,6 +166,7 @@ function createCamera(canvas, onChange) {
     const mouse = e.pointerType === 'mouse';
     if (drag || !e.isPrimary || e.button !== (mouse ? 1 : 0)) return;
     if (mouse) e.preventDefault(); // Cegah gulir otomatis dari klik tengah.
+    if (manualView) return;
     const p = position(e);
     if (!inside(p)) return;
     pointer = p;
@@ -204,11 +236,14 @@ function createCamera(canvas, onChange) {
   const larger = document.getElementById('in');
   function updateZoom() {
     document.getElementById('level').value = Math.round(zoom * 100) + '%';
-    smaller.disabled = zoom <= MIN_ZOOM;
-    larger.disabled = zoom >= MAX_ZOOM;
+    const locked = Boolean(manualView);
+    smaller.disabled = locked || zoom <= MIN_ZOOM;
+    larger.disabled = locked || zoom >= MAX_ZOOM;
+    document.getElementById('reset').disabled = locked;
   }
 
   function zoomAt(factor, p = {x:width / 2, y:height / 2}) {
+    if (manualView) return;
     const scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
     preferredZoom = scale;
     const ratio = scale / zoom;
@@ -240,6 +275,7 @@ function createCamera(canvas, onChange) {
 
   document.getElementById('reset').onclick = resetView;
   function resetView() {
+    if (manualView) return;
     lastMiddle = null;
     release();
     if (pointer?.type === 'touch') pointer = null;
@@ -274,7 +310,7 @@ function createCamera(canvas, onChange) {
   }
 
   return {
-    screen, world, resize, fit, setLimits,
+    screen, world, resize, fit, setLimits, setFollow, track,
     get width() { return width; },
     get height() { return height; },
     get zoom() { return zoom; }

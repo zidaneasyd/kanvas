@@ -7,11 +7,15 @@
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/polygon.js"></script>
   <script defer src="js/camera.js"></script>
+  <script defer src="js/character/asset.js"></script>
+  <script defer src="js/character/collision.js"></script>
+  <script defer src="js/character/controller.js"></script>
+  <script defer src="js/character/renderer.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/main.js"></script>
 </head>
 <body>
-<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera."></canvas>
+<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera. Gerakkan karakter dengan WASD atau tombol panah. Tekan C untuk mengikuti dan H untuk melihat tapak."></canvas>
 <div id="tools">
 <button id="cut" hidden title="Potong grid di luar poligon (Esc untuk kembali)" aria-label="Potong grid di luar poligon">
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -44,6 +48,24 @@
       <polygon points="12,2 22,9 18,21 6,21 2,9"/>
     </svg>
   </button>
+  <button id="upload" title="Unggah karakter JSON" aria-label="Unggah karakter JSON">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 16V3M6 9l6-6 6 6M3 15v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5"/>
+    </svg>
+  </button>
+  <button id="follow" disabled title="Buat peta dan unggah sprite untuk mengikuti karakter" aria-label="Ikuti karakter pada zoom 200%" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/>
+      <circle cx="12" cy="13" r="4"/>
+    </svg>
+  </button>
+  <button id="footprint" disabled title="Tampilkan atau sembunyikan tapak (H)" aria-label="Tapak karakter" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <ellipse cx="12" cy="12" rx="10" ry="5"/>
+      <path d="M12 4v5m0 6v5M1 12h5m12 0h5"/>
+    </svg>
+  </button>
+  <input id="characterFile" type="file" accept=".json,application/json" hidden>
   <button id="run" title="Run" aria-label="Run" disabled>
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M6 3.5 20 12 6 20.5Z"/>

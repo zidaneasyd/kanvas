@@ -10,16 +10,22 @@ const vm = require('node:vm');
 function loadApp(width = 900, height = 600) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
-  const events = {}, elements = {}, strokes = [];
+  const events = {}, elements = {}, strokes = [], sprites = [];
   let frame, idle, path, start, closed;
   const ctx = {
+    save() {}, restore() {}, translate(x,y) { this.center = [x,y]; this.flip = false; },
+    scale(x) { this.flip = x < 0; },
+    drawImage(...args) { sprites.push({args,center:this.center,flip:this.flip,smooth:this.imageSmoothingEnabled}); },
     setTransform() {}, fillRect() {}, closePath() { closed = start; }, fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang boleh diisi"); },
     beginPath() { path = []; closed = null; },
     moveTo(x, y) { start = path.length; path.push([x, y]); },
     lineTo(x, y) { path.push([x, y]); },
     stroke() { strokes.push([this.strokeStyle, this.lineWidth, path, closed]); }
   };
-  const listen = (event, fn) => { events[event] = fn; };
+  const listen = (event, fn) => {
+    const prev = events[event];
+    events[event] = e => { prev?.(e); fn(e); };
+  };
   for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) {
     elements[id] = {
       hidden: html.includes('id="' + id + '" hidden'),
@@ -34,7 +40,8 @@ function loadApp(width = 900, height = 600) {
     setPointerCapture() {}, hasPointerCapture: () => false
   });
   const env = vm.createContext({
-    document: {getElementById: id => elements[id], addEventListener: listen},
+    document: {getElementById: id => elements[id], addEventListener: listen,
+      createElement: () => ({getContext: () => ({fillRect() {}})})},
     window: {addEventListener: listen}, performance: {now: () => 1},
     matchMedia: () => ({addEventListener() {}}), ResizeObserver: class { observe() {} },
     requestAnimationFrame(fn) { assert.ok(!frame); frame = fn; return 1; },
@@ -46,11 +53,11 @@ function loadApp(width = 900, height = 600) {
   function tick(time) {
     const next = frame;
     frame = null;
-    strokes.length = 0;
+    strokes.length = sprites.length = 0;
     next(time);
     return strokes.slice();
   }
-  return {elements, events, tick, pending: () => Boolean(frame), idle: () => idle()};
+  return {elements, events, tick, sprites, pending: () => Boolean(frame), idle: () => idle()};
 }
 
 test('zoom, pan tombol tengah dan reset kamera dengan klik tengah ganda', () => {
@@ -227,4 +234,69 @@ test('kamera tidak tersesat di lekukan ketika poligon lebih besar dari layar', (
                     [-24,-24], [-24,30], [-30,30]]);
   const [x,y] = camera.world(180,150);
   assert.ok(Math.max(Math.abs(x), -y) > 19);
+});
+
+async function uploadCharacter(elements, data) {
+  elements.characterFile.files = [{text: async () => JSON.stringify(data)}];
+  await elements.characterFile.onchange();
+}
+
+const pixelAsset = {name:'Uji',palette:{a:'#ffaabb'},rows:['a..','aa.']};
+
+test('unggah sebelum map, kamera mengikuti kaki dan kembali ke tampilan manual tanpa mengulang frame diam', async () => {
+  const {elements:e, events, sprites, tick, pending} = loadApp();
+  await uploadCharacter(e,pixelAsset);
+  tick(0);
+  assert.equal(sprites.length,0);
+  assert.ok(e.follow.disabled);
+  e.polygon.onclick();
+  const manual = tick(1);
+  const level = e.level.value;
+  assert.ok(!e.follow.disabled && !pending());
+  events.keydown({key:'c',preventDefault() {}});
+  assert.equal(e.follow['aria-pressed'],'true');
+  assert.equal(e.level.value,'200%');
+  assert.ok(e.in.disabled && e.out.disabled && e.reset.disabled);
+  tick(2);
+  assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
+  assert.deepEqual(sprites[0].args.slice(1),[-4,-8,12,8]);
+  assert.equal(sprites[0].smooth,false);
+  assert.ok(!pending());
+  events.keydown({key:'a',preventDefault() {}});
+  const moved = tick(12);
+  assert.ok(sprites[0].flip);
+  assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
+  assert.ok(pending());
+  events.wheel({clientX:150,clientY:50,deltaY:300,preventDefault() {}});
+  events.blur();
+  assert.deepEqual(tick(32),moved);
+  assert.ok(!pending());
+  e.follow.onclick();
+  assert.equal(e.level.value,level);
+  const restored = tick(50)[1][2];
+  manual[1][2].forEach(([x,y],i) => assert.ok(Math.hypot(x-restored[i][0],y-restored[i][1])<1e-6));
+});
+
+test('ganti JSON pada mode potong, kesalahan impor menjaga aset dan acak ulang tetap mengikuti karakter', async () => {
+  const {elements:e, events, sprites, tick, pending} = loadApp();
+  e.polygon.onclick();
+  e.cut.onclick();
+  await uploadCharacter(e,pixelAsset);
+  e.follow.onclick();
+  events.keydown({key:'H',preventDefault() {}});
+  const [grid,foot] = tick(1);
+  assert.equal(grid[0],'#3b3b3b');
+  assert.equal(foot[2].length,6);
+  const original = sprites[0].args[0];
+  await uploadCharacter(e,{...pixelAsset,rows:['b']});
+  assert.match(e.notice.textContent,/tanpa warna/);
+  e.footprint.onclick();
+  tick(20);
+  assert.equal(sprites[0].args[0],original);
+  e.back.onclick();
+  e.polygon.onclick();
+  tick(40);
+  assert.equal(e.level.value,'200%');
+  assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
+  assert.ok(!pending());
 });

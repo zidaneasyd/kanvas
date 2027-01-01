@@ -5,12 +5,18 @@ function createRenderer(ctx, camera, fps, render) {
   let tile = null, polygon = null, frame = null, animating = false;
 
   const gridColor = '#3b3b3b';
-  let cutGrid = null;
+  const player = createCharacterController(requestDraw);
+  let grid = null, cutGrid = null, showFootprint = false;
+
+  function setFootprint(active) {
+    showFootprint = active;
+    requestDraw();
+  }
 
   function setCut(active) {
     if (active && !polygon) return;
     if (active) {
-      cutGrid = Polygon.interiorGrid(polygon);
+      cutGrid = grid;
       clearTimeout(statsTimer);
       samples.length = 0;
       lastUpdate = -Infinity;
@@ -36,7 +42,9 @@ function createRenderer(ctx, camera, fps, render) {
 
   function setPolygon(points) {
     polygon = points;
-    requestDraw();
+    grid = Polygon.interiorGrid(points);
+    if (cutGrid) cutGrid = grid;
+    player.setMap(points, grid.contains);
   }
 
   // Gabungkan semua perubahan sebelum layar diperbarui dalam satu frame.
@@ -98,6 +106,8 @@ function createRenderer(ctx, camera, fps, render) {
     const start = performance.now();
     const {width, height} = camera;
     frame = null;
+    const pose = player.update(time);
+    if (pose) camera.track(pose);
     if (animating && !cutGrid) requestDraw();
     ctx.fillStyle = '#121212';
     ctx.fillRect(0, 0, width, height);
@@ -131,8 +141,9 @@ function createRenderer(ctx, camera, fps, render) {
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    if (pose) drawCharacter(ctx, camera, pose, showFootprint);
     if (!cutGrid) updateStats(time, performance.now() - start);
   }
 
-  return {requestDraw, setAnimating, setTile, setPolygon, setCut};
+  return {player, setFootprint, requestDraw, setAnimating, setTile, setPolygon, setCut};
 }

@@ -32,3 +32,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #notice { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
   background: #222; padding: 8px; font: 14px system-ui }
 #notice:empty { display: none }
+#kanvas.following { cursor: default }
+#follow[aria-pressed=true], #footprint[aria-pressed=true] { color: #70bdff }
+#notice { max-width: calc(100vw - 48px); width: max-content; overflow-wrap: anywhere;
+  border-radius: 6px; pointer-events: none }
+@media (max-width: 340px) {
+  .controls button { width: 28px }
+}
