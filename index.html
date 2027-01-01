@@ -30,7 +30,7 @@
       #area { position: absolute; bottom: 100%; white-space: nowrap }
     }
     #animate { pointer-events: auto; margin-inline: -6px }
-    #animate[aria-pressed=true] #play,
+    #animate[aria-pressed=true] #wave,
     #animate[aria-pressed=false] #pause,
     #fullscreen[aria-pressed=true] #expand,
     #fullscreen[aria-pressed=false] #collapse { display: none }
@@ -62,9 +62,9 @@
       <polygon points="12,2 22,9 18,21 6,21 2,9"/>
     </svg>
   </button>
-  <button id="triangle" title="Segitiga" aria-label="Segitiga" disabled>
+  <button id="run" title="Run" aria-label="Run" disabled>
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <polygon points="12,3 22,21 2,21"/>
+      <path d="M6 3.5 20 12 6 20.5Z"/>
     </svg>
   </button>
 </div>
@@ -72,7 +72,7 @@
   <output id="level" aria-label="Zoom">200%</output>
   <button id="animate" title="Aktifkan animasi berkelanjutan" aria-label="Animasi" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path id="play" d="M6 3.5 20 12 6 20.5Z"/>
+      <path id="wave" d="M2 12h4l3-9 5 18 3-9h5"/>
       <path id="pause" d="M8 5v14M16 5v14" stroke-width="3"/>
     </svg>
   </button>
