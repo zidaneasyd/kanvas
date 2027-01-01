@@ -1,6 +1,12 @@
 """Jalankan dengan python3 server.py atau python3 server.py 9000."""
 import argparse
 import json
+import os
+import shutil
+import subprocess
+import sys
+import webbrowser
+from threading import Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mimetypes import guess_type
 from pathlib import Path
@@ -89,11 +95,38 @@ class Handler(BaseHTTPRequestHandler):
             super().log_request(*args)
 
 
+def open_canvas(url):
+    if sys.platform == "win32":
+        candidates = [Path(os.environ[key]) / "Google/Chrome/Application/chrome.exe"
+                      for key in ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)")
+                      if os.environ.get(key)]
+    elif sys.platform == "darwin":
+        app = "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        candidates = [Path("/") / app, Path.home() / app]
+    else:
+        candidates = [shutil.which(name) for name in ("google-chrome", "google-chrome-stable")]
+    for chrome in candidates:
+        if chrome and Path(chrome).is_file():
+            try:
+                subprocess.Popen([str(chrome), url])
+                return
+            except OSError:
+                continue
+    print("Chrome tidak ditemukan. Mencoba browser bawaan.", flush=True)
+    if not webbrowser.open_new_tab(url):
+        print(f"Buka {url} secara manual.", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port", nargs="?", type=int, default=8000)
-    with ThreadingHTTPServer(("127.0.0.1", parser.parse_args().port), Handler) as server:
-        print(f"Buka http://127.0.0.1:{server.server_port}/ • Ctrl+C untuk berhenti", flush=True)
+    parser.add_argument("--no-browser", action="store_true", help="Tanpa membuka browser")
+    args = parser.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print(f"Kanvas: {url} | Ctrl+C untuk berhenti", flush=True)
+        if not args.no_browser:
+            Thread(target=open_canvas, args=(url,), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:
