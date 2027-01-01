@@ -1,6 +1,6 @@
 # Kanvas
 
-Grid isometrik interaktif dengan pan, zoom, dan generator denah kota kecil.
+Grid isometrik interaktif dengan pan, zoom, dan generator poligon datar.
 
 ## Menjalankan
 
@@ -13,7 +13,7 @@ Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows a
 - Seret dengan tombol tengah mouse, jari, atau pena untuk menggeser kamera.
 - Gulir untuk zoom di posisi kursor. Tombol − dan + memperbesar atau memperkecil dari tengah layar.
 - Klik tengah dua kali, tekan 0, atau gunakan tombol reset untuk kembali ke tengah pada 200%.
-- Klik ikon poligon untuk membuat denah kota acak hingga 32 × 32 petak. Klik lagi untuk menggantinya. Kamera memusatkan denah dan memperkecil zoom jika perlu. Luas mencakup semua petak di dalam garis biru, termasuk jalan dan taman.
+- Klik ikon poligon untuk membuat poligon acak tanpa isian hingga 32 × 32 petak. Klik lagi untuk menggantinya. Kamera memusatkan poligon dan memperkecil zoom jika perlu. Luas mencakup semua petak di dalam garis biru 1 px.
 - Klik gelombang di samping FPS untuk animasi berkelanjutan. Klik jeda untuk kembali ke mode sesuai kebutuhan. FPS turun ke nol saat kanvas diam.
 - Tombol Run di kanan atas belum memiliki fungsi.
 
@@ -23,9 +23,8 @@ Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows a
 
 | Berkas | Tanggung jawab |
 | --- | --- |
-| `js/polygon.js` | Menyusun blok kota, menelusuri batas luar, dan menghitung luas dalam koordinat grid. |
+| `js/polygon.js` | Membentuk wilayah acak, menelusuri batas luar, dan menghitung luas dalam koordinat grid. |
 | `js/camera.js` | Mengubah koordinat layar dan grid, menangani pan, zoom, reset, dan pemilihan petak. |
-| `js/town.js` | Menggambar jalan, rumah, taman, dan alun-alun dari data blok. |
 | `js/renderer.js` | Menjadwalkan frame, menggambar grid, sorotan dan poligon, serta mengukur FPS dan durasi gambar. |
 | `js/main.js` | Menghubungkan modul, ukuran kanvas, kepadatan piksel, dan tombol antarmuka. |
 

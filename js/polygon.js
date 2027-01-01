@@ -15,8 +15,7 @@ const Polygon = (() => {
   const pick = list => list[rand(list.length)];
   const directions = [[0,-1], [1,0], [0,1], [-1,0]];
 
-  // Tumbuhkan permukiman dari alun-alun. Setiap blok baru berbagi sisi
-  // dengan blok lama. Bobot tetangga membuat pusat kota lebih padat.
+  // Tambahkan blok yang berbagi sisi agar kontur wilayah tetap menyatu.
   function grow(size) {
     const mid = Math.floor(size / 2);
     const cells = new Set([mid * size + mid]);
@@ -36,7 +35,7 @@ const Polygon = (() => {
   }
 
   // Sisakan sisi luar setiap blok lalu telusuri satu putaran tertutup.
-  // Tolak simpul bersentuhan diagonal atau batas tambahan di dalam kota.
+  // Tolak simpul bersentuhan diagonal atau batas tambahan di dalam poligon.
   function outline(blocks) {
     const edges = new Map();
     for (const {u, v, w, h, neighbors} of blocks) {
@@ -85,40 +84,16 @@ const Polygon = (() => {
       u: xs[x], v: ys[y], w: xs[x+1] - xs[x], h: ys[y+1] - ys[y],
       neighbors: directions.map(([dx,dy]) => cells.some(([a,b]) => a === x+dx && b === y+dy))
     }));
-    return {points: outline(blocks), blocks};
+    return outline(blocks);
   }
 
-  // Bagi lahan menjadi kapling di antara jalan selebar satu petak.
-  function lots({u, v, w, h}) {
-    const splitX = w > 4 || rand(2), splitY = h > 4 || !splitX || rand(2);
-    const cols = splitX ? 2 : 1, rows = splitY ? 2 : 1;
-    const dx = (w-1) / cols, dy = (h-1) / rows;
-    return Array.from({length: cols*rows}, (_, i) => {
-      const width = dx * (0.58 + rand(26)/100);
-      const height = dy * (0.58 + rand(26)/100);
-      const x = u + 0.5 + (i % cols) * dx + (dx-width)/2;
-      const y = v + 0.5 + Math.floor(i / cols) * dy + (dy-height)/2;
-      return {x, y, width, height, shade: rand(4)};
-    });
-  }
-
-  function town(center, previous = null, compact = false) {
-    let plan;
+  function random(center, previous = null, compact = false) {
+    let points;
     do {
-      plan = layout(center, compact);
-    } while (!plan.points || plan.points.length < 6 ||
-             JSON.stringify(plan.points) === JSON.stringify(previous));
-    const park = pick(plan.blocks.slice(1));
-    for (const block of plan.blocks) {
-      if (block === plan.blocks[0]) block.kind = 'square';
-      else if (block === park || (block !== plan.blocks.at(-1) && rand(10) === 0)) block.kind = 'park';
-      else {
-        block.kind = 'houses';
-        block.lots = lots(block);
-      }
-    }
-    return plan;
+      points = layout(center, compact);
+    } while (!points || points.length < 6 || JSON.stringify(points) === JSON.stringify(previous));
+    return points;
   }
 
-  return {town, area};
+  return {random, area};
 })();

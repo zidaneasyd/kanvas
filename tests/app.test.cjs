@@ -13,7 +13,7 @@ function loadApp() {
   const events = {}, elements = {}, strokes = [];
   let frame, idle, path;
   const ctx = {
-    setTransform() {}, fillRect() {}, ellipse() {}, closePath() {}, fill() {},
+    setTransform() {}, fillRect() {}, closePath() {}, fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang boleh diisi"); },
     beginPath() { path = []; },
     moveTo(x, y) { path.push([x, y]); },
     lineTo(x, y) { path.push([x, y]); },
@@ -84,7 +84,9 @@ test('poligon, FPS dan animasi sesuai kebutuhan', () => {
   tick(0);
   assert.ok(!pending());
   elements.polygon.onclick();
-  const polygon = tick(20)[1];
+  const strokes = tick(20);
+  assert.equal(strokes.length, 2); // Grid dan satu garis luar poligon.
+  const polygon = strokes[1];
   assert.deepEqual(polygon.slice(0, 2), ['#2684ff', 1]);
   assert.match(elements.area.textContent, /^Luas [1-9]\d* petak$/);
   assert.ok(!pending());
@@ -100,7 +102,7 @@ test('poligon, FPS dan animasi sesuai kebutuhan', () => {
   assert.ok(!pending());
 });
 
-test('batas kota tetap di dalam layar dan reset mengembalikan zoom awal', () => {
+test('batas poligon tetap di dalam layar dan reset mengembalikan zoom awal', () => {
   const {elements, tick} = loadApp();
   tick(0);
   for (let i = 1; i <= 50; i++) {

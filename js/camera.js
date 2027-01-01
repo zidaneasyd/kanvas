@@ -188,7 +188,7 @@ function createCamera(canvas, onChange) {
     refresh(changed);
   }
 
-  // Hitung batas setelah proyeksi. Setiap denah memakai zoom pilihan pengguna
+  // Hitung batas setelah proyeksi. Setiap poligon memakai zoom pilihan pengguna
   // sebagai batas atas agar zoom otomatis tidak terus mengecil.
   function fit(points) {
     const projected = points.map(([u, v]) => screen(u, v));
