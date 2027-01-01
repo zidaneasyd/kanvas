@@ -2,7 +2,7 @@
 
 function createCamera(canvas, onChange) {
   const DEFAULT_ZOOM = 2;
-  const MIN_ZOOM = 0.25;
+  const MIN_ZOOM = 0.05;
   const MAX_ZOOM = 4;
   let width, height, ox, oy, zoom = DEFAULT_ZOOM;
   let preferredZoom = DEFAULT_ZOOM;

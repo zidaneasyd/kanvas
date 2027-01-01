@@ -7,7 +7,7 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 
 // Jalankan skrip sesuai urutan index.html dengan jam dan kanvas simulasi.
-function loadApp() {
+function loadApp(width = 900, height = 600) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
   const events = {}, elements = {}, strokes = [];
@@ -28,7 +28,7 @@ function loadApp() {
   }
   Object.assign(elements.kanvas, {
     getContext: () => ctx, addEventListener: listen,
-    getBoundingClientRect: () => ({left: 0, top: 0, width: 900, height: 600}),
+    getBoundingClientRect: () => ({left: 0, top: 0, width, height}),
     classList: {add() {}, remove() {}},
     setPointerCapture() {}, hasPointerCapture: () => false
   });
@@ -114,4 +114,17 @@ test('batas poligon tetap di dalam layar dan reset mengembalikan zoom awal', () 
   }
   elements.reset.onclick();
   assert.equal(elements.level.value, '200%');
+});
+
+test('layar kecil menyesuaikan zoom tanpa memperkecil batas map', () => {
+  const {elements, tick} = loadApp(320, 568);
+  tick(0);
+  for (let i = 1; i <= 12; i++) {
+    elements.polygon.onclick();
+    const strokes = tick(i * 16);
+    assert.equal(strokes.length, 2);
+    for (const [x, y] of strokes[1][2]) {
+      assert.ok(x >= 19.99 && x <= 300.01 && y >= 47.99 && y <= 520.01);
+    }
+  }
 });

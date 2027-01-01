@@ -14,58 +14,109 @@ const Polygon = (() => {
   const rand = n => Math.floor(Math.random() * n);
   const between = (low, high) => low + rand(high - low + 1);
 
-  // Bagi panjang tapak menjadi sayap dan celah untuk jalur penghubung.
-  function region(size) {
-    const compact = size === 16;
-    const length = size - rand(compact ? 3 : 7);
-    const width = between(Math.ceil(length * 0.45), length);
-    const open = !compact && rand(4) === 0;
-    const count = compact || open ? 3 : between(3, 5);
-    const bays = Array(count).fill(3);
-    const gaps = Array(count - 1).fill(compact ? 1 : 2);
-    const extra = length - 3 * count - gaps[0] * gaps.length;
-    for (let i = 0; i < extra; i++) {
-      const parts = rand(4) < (open ? 3 : 1) ? gaps : bays;
-      parts[rand(parts.length)]++;
+  const SIZE = 64;
+  const pick = list => list[rand(list.length)];
+
+  // Letakkan pusat-pusat blok dengan jarak yang bervariasi. Kota lebih
+  // rapat daripada desa dan punya lebih banyak persimpangan.
+  function region() {
+    const dense = rand(2) === 1;
+    const width = between(50, SIZE);
+    const height = between(dense ? 45 : 38, SIZE);
+    const spacing = dense ? 9 : 12;
+    const target = between(dense ? 10 : 6, dense ? 16 : 10);
+    const centers = [[Math.floor(width / 2), Math.floor(height / 2)]];
+    for (let attempt = 0; attempt < 120 && centers.length < target; attempt++) {
+      const x = between(10, width - 11), y = between(10, height - 11);
+      if (centers.every(([u,v]) => (u-x)**2 + (v-y)**2 >= spacing**2)) centers.push([x,y]);
     }
 
+    if (centers.length < 5) return null;
+
     const cells = new Set();
-    const flip = rand(2), swap = rand(2);
-    function add(left, top, right, bottom) {
-      for (let y = top; y < bottom; y++) {
-        for (let x = left; x < right; x++) {
-          const v = flip ? length - 1 - y : y;
-          cells.add(swap ? x * size + v : v * size + x);
+    const swap = rand(2);
+    function add(x, y, w, h) {
+      for (let i = x; i < x+w; i++) {
+        for (let j = y; j < y+h; j++) {
+          if (i >= 0 && i < width && j >= 0 && j < height) {
+            cells.add(swap ? i * SIZE + j : j * SIZE + i);
+          }
         }
       }
     }
 
-    // Variasikan lebar sayap dan posisi undakan di tepinya.
-    let top = 0;
-    const wings = bays.map((height, i) => {
-      const inset = Math.floor(width * 0.26);
-      const left = rand(inset + 1), right = width - rand(inset + 1);
-      const bottom = top + height;
-      add(left, top, right, bottom);
-      const step = between(1, Math.floor(height / 2));
-      const y = rand(2) ? top + step : top;
-      if (rand(2)) add(0, y, left, y + height - step);
-      else add(right, y, width, y + height - step);
-      top = bottom + (gaps[i] || 0);
-      return {left, right, bottom};
-    });
+    // Jalan menyapu jalur selebar tiga atau lima petak termasuk siku belokan.
+    function road(path, radius) {
+      for (let i = 1; i < path.length; i++) {
+        const [x,y] = path[i-1], [u,v] = path[i];
+        add(Math.min(x,u)-radius, Math.min(y,v)-radius,
+            Math.abs(x-u)+2*radius+1, Math.abs(y-v)+2*radius+1);
+      }
+    }
 
-    // Sambungkan sayap berurutan pada sisi yang bergantian atau di tengah.
-    let side = rand(2);
-    for (let i = 1; i < count; i++) {
-      const a = wings[i-1], b = wings[i];
-      const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
-      const span = right - left;
-      const min = compact ? 2 : 3;
-      const w = open ? min : between(min, Math.max(min, Math.floor(span * 0.72)));
-      if (rand(4)) side = 1 - side;
-      const start = rand(4) ? (side ? right - w : left) : between(left, right - w);
-      add(start, a.bottom, start + w, a.bottom + gaps[i-1]);
+    // Hubungkan setiap blok ke jaringan yang sudah terbangun.
+    const connected = [centers[0]];
+    const pending = centers.slice(1);
+    while (pending.length) {
+      let best = Infinity, start, end;
+      for (const a of connected) {
+        for (const b of pending) {
+          const distance = Math.hypot(b[0]-a[0], b[1]-a[1]);
+          if (distance < best) {
+            best = distance;
+            start = a;
+            end = b;
+          }
+        }
+      }
+      const bend = rand(2) ? [start[0], end[1]] : [end[0], start[1]];
+      road([start, bend, end], dense && rand(3) === 0 ? 2 : 1);
+      connected.push(end);
+      pending.splice(pending.indexOf(end), 1);
+    }
+
+    // Sisakan empat petak bebas blok untuk ujung jalan keluar.
+    function block(x, y, w, h) {
+      const left = Math.max(4, x), top = Math.max(4, y);
+      add(left, top, Math.min(x+w, width-4)-left, Math.min(y+h, height-4)-top);
+    }
+    for (const [x,y] of centers) {
+      const a = between(3, dense ? 6 : 5), b = between(3, 5);
+      block(x-a, y-b, 2*a+1, 2*b+1);
+      if (rand(4) === 0) continue;
+      // Perluas salah satu sisi menjadi sayap tambahan.
+      const extension = between(2, 4);
+      if (rand(2)) {
+        const left = rand(2) ? x - a - extension : x + a;
+        block(left, y - b + rand(b), extension + 1, b + between(1, 3));
+      } else {
+        const top = rand(2) ? y - b - extension : y + b;
+        block(x - a + rand(a), top, a + between(1, 3), extension + 1);
+      }
+    }
+
+    // Dua ujung jalan utama dan cabang keluar di sisi yang berbeda.
+    const sides = [0, 1];
+    if (rand(4)) sides.push(pick([2, 3]));
+    if (sides.length === 3 && rand(2)) sides.push(5 - sides[2]);
+    for (const side of sides) {
+      const axis = Math.floor(side / 2);
+      const edge = side % 2 ? (axis ? height : width) - 1 : 0;
+      const distance = p => Math.abs(p[axis] - edge);
+      const start = centers.reduce((a,b) => distance(a) < distance(b) ? a : b);
+      const exit = start.slice();
+      exit[axis] = edge;
+      // Belokkan sebagian jalur sebelum ruas terakhir yang lurus.
+      if (distance(start) >= 12 && rand(2)) {
+        const corner = start.slice();
+        corner[axis] = edge === 0 ? 6 : edge - 6;
+        exit[1-axis] += pick([-1, 1]) * between(3, 6);
+        const turn = exit.slice();
+        turn[axis] = corner[axis];
+        road([start, corner, turn, exit], 1);
+      } else {
+        road([start, exit], 1);
+      }
     }
     return cells;
   }
@@ -101,11 +152,12 @@ const Polygon = (() => {
     });
   }
 
-  function random([cu, cv], previous = null, compact = false) {
-    const size = compact ? 16 : 32;
+  function random([cu, cv], previous = null) {
     while (true) {
-      const points = outline(region(size), size);
-      if (!points || points.length < (compact ? 12 : 20)) continue;
+      const cells = region();
+      if (!cells) continue;
+      const points = outline(cells, SIZE);
+      if (!points || points.length < 24) continue;
       const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
       const du = Math.round(cu) - Math.round((Math.min(...xs) + Math.max(...xs)) / 2);
       const dv = Math.round(cv) - Math.round((Math.min(...ys) + Math.max(...ys)) / 2);

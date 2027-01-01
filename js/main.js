@@ -33,8 +33,7 @@
     if (!fittedCenter || center.some((v, i) => Math.abs(v - fittedCenter[i]) > 1e-6)) {
       anchor = center;
     }
-    const compact = camera.width < 552 || camera.height < 352;
-    polygon = Polygon.random(anchor, polygon, compact);
+    polygon = Polygon.random(anchor, polygon);
     camera.fit(polygon);
     fittedCenter = camera.world(camera.width / 2, camera.height / 2);
     document.getElementById('area').textContent = 'Luas ' + Polygon.area(polygon) + ' petak';

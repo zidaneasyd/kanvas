@@ -30,17 +30,16 @@ test('hasil yang sama dengan poligon sebelumnya diacak ulang', () => {
   assert.notEqual(JSON.stringify(first), JSON.stringify(next));
 });
 
-test('poligon mengikuti grid tanpa persilangan dan dibatasi 32 × 32 petak', () => {
+test('poligon mengikuti grid tanpa persilangan dan dibatasi 64 × 64 petak', () => {
   const {random, area} = loadPolygon();
   const center = [-13.2, 27.7];
   for (let n = 0; n < 500; n++) {
-    const compact = n % 2 === 0;
-    const points = random(center, null, compact);
-    assert.ok(points.length >= (compact ? 12 : 20));
+    const points = random(center);
+    assert.ok(points.length >= 24);
     for (const axis of [0, 1]) {
       const values = points.map(p => p[axis]);
       const min = Math.min(...values), max = Math.max(...values);
-      assert.ok(max - min <= (compact ? 16 : 32));
+      assert.ok(max - min <= 64);
       assert.equal(Math.round((min + max) / 2), Math.round(center[axis]));
     }
 
@@ -58,54 +57,36 @@ test('poligon mengikuti grid tanpa persilangan dan dibatasi 32 × 32 petak', () 
         v += Math.sign(y - v);
       }
     }
-    assert.ok(area(points) > 0 && area(points) <= 1024);
+    assert.ok(area(points) > 0 && area(points) <= 4096);
   }
 });
 
-test('variasi kontur meliputi bentuk memanjang, lebar dan berlekuk dalam', () => {
+test('variasi tapak desa dan kota memiliki jalan keluar pada sisi berlawanan', () => {
   const {random, area} = loadPolygon();
-  let elongated = false, broad = false, indented = false;
-  for (let i = 0; i < 100; i++) {
+  let elongated = false, dense = false, sparse = false;
+  const maxima = [0, 0];
+  for (let i = 0; i < 150; i++) {
     const points = random([0, 0]);
-    const [width, height] = [0, 1].map(axis => {
+    const spans = [];
+    const exits = [0, 1].map(axis => {
       const values = points.map(p => p[axis]);
-      return Math.max(...values) - Math.min(...values);
+      const min = Math.min(...values), max = Math.max(...values);
+      spans.push(max - min);
+      maxima[axis] = Math.max(maxima[axis], max - min);
+      // Pada empat petak terluar, jalan membentuk ujung selebar tiga petak.
+      return [min, max].every(edge => {
+        const ends = points.filter(p => p[axis] === edge);
+        return ends.length === 2 && Math.abs(ends[0][1-axis] - ends[1][1-axis]) === 3 &&
+          values.every(v => v === edge || Math.abs(v - edge) >= 4);
+      });
     });
-    const ratio = Math.max(width, height) / Math.min(width, height);
+    assert.ok(exits.some(Boolean));
+    const [width, height] = spans;
     const coverage = area(points) / (width * height);
-    if (ratio >= 2) elongated = true;
-    if (ratio <= 1.25 && coverage > 0.6) broad = true;
-    if (coverage < 0.45) indented = true;
+    if (Math.max(width, height) / Math.min(width, height) >= 1.75) elongated = true;
+    if (coverage > 0.45) dense = true;
+    if (coverage < 0.3) sparse = true;
   }
-  assert.ok(elongated && broad && indented);
-});
-
-test('tapak memiliki sisi panjang dan penghubung yang menyempit', () => {
-  const {random} = loadPolygon();
-  for (let n = 0; n < 100; n++) {
-    const compact = n % 2 === 0;
-    const points = random([0, 0], null, compact);
-    const lengths = points.map(([x,y], i) => {
-      const [u,v] = points[(i + 1) % points.length];
-      return Math.abs(x-u) + Math.abs(y-v);
-    });
-    assert.ok(Math.max(...lengths) >= (compact ? 4 : 7));
-    // Ukur lebar tapak pada setiap baris, di kedua orientasi.
-    const hasNeck = [0, 1].some(axis => {
-      const rows = points.map(p => p[axis]);
-      const widths = [];
-      for (let row = Math.min(...rows); row < Math.max(...rows); row++) {
-        const cuts = [];
-        points.forEach((p, i) => {
-          const q = points[(i + 1) % points.length];
-          if ((p[axis] > row) !== (q[axis] > row)) cuts.push(p[1-axis]);
-        });
-        if (cuts.length !== 2) return false;
-        widths.push(Math.abs(cuts[0] - cuts[1]));
-      }
-      return widths.some((w, i) =>
-        widths.slice(0, i).some(a => a > w) && widths.slice(i+1).some(b => b > w));
-    });
-    assert.ok(hasNeck);
-  }
+  assert.deepEqual(maxima, [64, 64]);
+  assert.ok(elongated && dense && sparse);
 });
