@@ -21,10 +21,11 @@
     button:disabled { color: #777; cursor: default }
     svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
       stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-    #stats { position: fixed; display: flex; gap: 12px; left: calc(12px + env(safe-area-inset-left));
-      bottom: calc(10px + env(safe-area-inset-bottom)); color: #ccc;
+    #stats { position: fixed; display: flex; align-items: center; gap: 10px; left: calc(12px + env(safe-area-inset-left));
+      bottom: calc(2px + env(safe-area-inset-bottom)); color: #ccc;
       font: 11px system-ui; font-variant-numeric: tabular-nums;
       pointer-events: none; user-select: none }
+    #animate { pointer-events: auto; margin-inline: -6px }
     #animate[aria-pressed=true] #play,
     #animate[aria-pressed=false] #pause,
     #fullscreen[aria-pressed=true] #expand,
@@ -52,12 +53,6 @@
       <path id="collapse" d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/>
     </svg>
   </button>
-  <button id="animate" title="Aktifkan animasi berkelanjutan" aria-label="Animasi" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path id="play" d="M6 3.5 20 12 6 20.5Z"/>
-      <path id="pause" d="M8 5v14M16 5v14" stroke-width="3"/>
-    </svg>
-  </button>
   <button id="polygon" title="Acak poligon" aria-label="Acak poligon">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <polygon points="12,2 22,9 18,21 6,21 2,9"/>
@@ -65,7 +60,13 @@
   </button>
 </div>
 <div id="stats">
-  <output id="level" aria-label="Zoom">100%</output>
+  <output id="level" aria-label="Zoom">200%</output>
+  <button id="animate" title="Aktifkan animasi berkelanjutan" aria-label="Animasi" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path id="play" d="M6 3.5 20 12 6 20.5Z"/>
+      <path id="pause" d="M8 5v14M16 5v14" stroke-width="3"/>
+    </svg>
+  </button>
   <span id="fps">0 FPS</span>
   <span id="render">Render — ms</span>
 </div>
@@ -74,7 +75,8 @@
 'use strict';
 const canvas = document.getElementById('kanvas');
 const ctx = canvas.getContext('2d', {alpha: false});
-let width, height, density, ox, oy, zoom = 1;
+const DEFAULT_ZOOM = 2;
+let width, height, density, ox, oy, zoom = DEFAULT_ZOOM;
 let pointer = null, drag = null, tile = null, frame = null, animating = false;
 
 let polygon = null;
@@ -366,6 +368,7 @@ function zoomAt(factor, p = {x:width / 2, y:height / 2}) {
   updateZoom();
   refresh(ratio !== 1);
 }
+updateZoom();
 smaller.onclick = () => zoomAt(0.8);
 larger.onclick = () => zoomAt(1.25);
 
@@ -387,10 +390,10 @@ function resetView() {
   lastMiddle = null;
   release();
   if (pointer?.type === 'touch') pointer = null;
-  const changed = ox !== width / 2 || oy !== height / 2 || zoom !== 1;
+  const changed = ox !== width / 2 || oy !== height / 2 || zoom !== DEFAULT_ZOOM;
   ox = width / 2;
   oy = height / 2;
-  zoom = 1;
+  zoom = DEFAULT_ZOOM;
   updateZoom();
   refresh(changed);
 }
