@@ -10,7 +10,7 @@
     canvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
              touch-action: none; cursor: grab; user-select: none }
     canvas.drag { cursor: grabbing }
-    .controls { position: fixed; display: flex;
+    .controls { position: fixed; display: flex; flex-direction: column;
       top: calc(4px + env(safe-area-inset-top));
       left: calc(4px + env(safe-area-inset-left)) }
     button { display: grid; place-items: center; width: 32px; height: 32px;
@@ -52,7 +52,7 @@
       <path id="collapse" d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/>
     </svg>
   </button>
-  <button id="animate" title="Aktifkan animasi" aria-label="Animasi" aria-pressed="false">
+  <button id="animate" title="Aktifkan animasi berkelanjutan" aria-label="Animasi" aria-pressed="false">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path id="play" d="M6 3.5 20 12 6 20.5Z"/>
       <path id="pause" d="M8 5v14M16 5v14" stroke-width="3"/>
@@ -86,11 +86,17 @@ function refresh(cameraChanged = false) {
   const next = pointer && inside(pointer) ? world(pointer.x, pointer.y).map(Math.floor) : null;
   if (!cameraChanged && next?.[0] === tile?.[0] && next?.[1] === tile?.[1]) return;
   tile = next;
-  if (!animating) draw();
+  requestDraw();
 }
 
-function draw(time = 0) {
-  if (animating) frame = requestAnimationFrame(draw);
+// Gabungkan semua perubahan sebelum layar diperbarui dalam satu frame.
+function requestDraw() {
+  if (frame === null) frame = requestAnimationFrame(draw);
+}
+
+function draw(time) {
+  frame = null;
+  if (animating) requestDraw();
   ctx.fillStyle = '#121212';
   ctx.fillRect(0, 0, width, height);
 
@@ -281,13 +287,9 @@ const animation = document.getElementById('animate');
 animation.onclick = () => {
   animating = !animating;
   animation.setAttribute('aria-pressed', String(animating));
-  animation.title = animating ? 'Matikan animasi' : 'Aktifkan animasi';
-  if (animating) frame = requestAnimationFrame(draw);
-  else {
-    cancelAnimationFrame(frame);
-    frame = null;
-    draw();
-  }
+  animation.title = animating ? 'Kembali ke mode sesuai kebutuhan' : 'Aktifkan animasi berkelanjutan';
+  // Saat dijeda, frame terakhir mengembalikan sorotan statis.
+  requestDraw();
 };
 
 const fullscreen = document.getElementById('fullscreen');
