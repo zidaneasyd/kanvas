@@ -1,0 +1,101 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {join} = require('node:path');
+const vm = require('node:vm');
+
+// Jalankan skrip sesuai urutan index.html dengan jam dan kanvas simulasi.
+function loadApp() {
+  const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
+  const html = read('index.html');
+  const events = {}, elements = {}, strokes = [];
+  let frame, idle, path;
+  const ctx = {
+    setTransform() {}, fillRect() {}, closePath() {}, fill() {},
+    beginPath() { path = []; },
+    moveTo(x, y) { path.push([x, y]); },
+    lineTo(x, y) { path.push([x, y]); },
+    stroke() { strokes.push([this.strokeStyle, this.lineWidth, path]); }
+  };
+  const listen = (event, fn) => { events[event] = fn; };
+  for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) {
+    elements[id] = {
+      getAttribute(name) { return this[name]; },
+      setAttribute(name, value) { this[name] = value; }
+    };
+  }
+  Object.assign(elements.kanvas, {
+    getContext: () => ctx, addEventListener: listen,
+    getBoundingClientRect: () => ({left: 0, top: 0, width: 900, height: 600}),
+    classList: {add() {}, remove() {}},
+    setPointerCapture() {}, hasPointerCapture: () => false
+  });
+  const env = vm.createContext({
+    document: {getElementById: id => elements[id], addEventListener: listen},
+    window: {addEventListener: listen}, performance: {now: () => 1},
+    matchMedia: () => ({addEventListener() {}}), ResizeObserver: class { observe() {} },
+    requestAnimationFrame(fn) { assert.ok(!frame); frame = fn; return 1; },
+    setTimeout(fn) { idle = fn; return 1; }, clearTimeout() { idle = null; }
+  });
+  for (const [, file] of html.matchAll(/<script defer src="([^"]+)"/g)) {
+    vm.runInContext(read(file), env, {filename: file});
+  }
+  function tick(time) {
+    const next = frame;
+    frame = null;
+    strokes.length = 0;
+    next(time);
+    return strokes.slice();
+  }
+  return {elements, events, tick, pending: () => Boolean(frame), idle: () => idle()};
+}
+
+test('zoom, pan tombol tengah dan reset kamera dengan klik tengah ganda', () => {
+  const {elements, tick} = loadApp();
+  const {kanvas, level} = elements;
+  const grid = tick(0)[0];
+  assert.equal(level.value, '200%');
+  elements.in.onclick();
+  assert.equal(level.value, '250%');
+  function drag(button, timeStamp, dx) {
+    const e = {pointerType:'mouse', pointerId:1, isPrimary:true, button, timeStamp,
+      clientX:100, clientY:100, preventDefault() {}};
+    kanvas.onpointerdown(e);
+    kanvas.onpointermove({...e, buttons:[1, 4, 2][button], clientX:100 + dx});
+    kanvas.onpointerup({...e, timeStamp:timeStamp + 30, clientX:100 + dx});
+  }
+  const zoomed = tick(10)[0];
+  drag(0, 20, 80);
+  drag(2, 60, 80);
+  assert.deepEqual(tick(100)[0], zoomed);
+  drag(1, 110, 80);
+  assert.notDeepEqual(tick(150)[0], zoomed);
+  drag(1, 160, 0);
+  assert.equal(level.value, '250%');
+  drag(1, 300, 0);
+  assert.equal(level.value, '200%');
+  assert.deepEqual(tick(340)[0], grid);
+});
+
+test('poligon, FPS dan animasi sesuai kebutuhan', () => {
+  const {elements, tick, pending, idle} = loadApp();
+  tick(0);
+  assert.ok(!pending());
+  elements.polygon.onclick();
+  const polygon = tick(20)[1];
+  assert.deepEqual(polygon.slice(0, 2), ['#2684ff', 1]);
+  assert.match(elements.area.textContent, /^Luas [1-9]\d* petak$/);
+  assert.ok(!pending());
+  elements.animate.onclick();
+  assert.deepEqual(tick(40)[1], polygon);
+  assert.ok(pending());
+  elements.animate.onclick();
+  tick(60);
+  assert.ok(!pending());
+  assert.equal(elements.fps.textContent, '4 FPS');
+  idle();
+  assert.equal(elements.fps.textContent, '0 FPS');
+  assert.ok(!pending());
+});
