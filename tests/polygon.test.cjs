@@ -36,7 +36,7 @@ test('poligon mengikuti grid tanpa persilangan dan dibatasi 32 × 32 petak', () 
   for (let n = 0; n < 500; n++) {
     const compact = n % 2 === 0;
     const points = random(center, null, compact);
-    assert.ok(points.length >= 6);
+    assert.ok(points.length >= (compact ? 12 : 20));
     for (const axis of [0, 1]) {
       const values = points.map(p => p[axis]);
       const min = Math.min(...values), max = Math.max(...values);
@@ -60,4 +60,22 @@ test('poligon mengikuti grid tanpa persilangan dan dibatasi 32 × 32 petak', () 
     }
     assert.ok(area(points) > 0 && area(points) <= 1024);
   }
+});
+
+test('variasi kontur meliputi bentuk memanjang, lebar dan berlekuk dalam', () => {
+  const {random, area} = loadPolygon();
+  let elongated = false, broad = false, indented = false;
+  for (let i = 0; i < 100; i++) {
+    const points = random([0, 0]);
+    const [width, height] = [0, 1].map(axis => {
+      const values = points.map(p => p[axis]);
+      return Math.max(...values) - Math.min(...values);
+    });
+    const ratio = Math.max(width, height) / Math.min(width, height);
+    const coverage = area(points) / (width * height);
+    if (ratio >= 2) elongated = true;
+    if (ratio <= 1.25 && coverage > 0.6) broad = true;
+    if (coverage < 0.45) indented = true;
+  }
+  assert.ok(elongated && broad && indented);
 });

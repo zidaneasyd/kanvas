@@ -12,87 +12,75 @@ const Polygon = (() => {
   }
 
   const rand = n => Math.floor(Math.random() * n);
-  const pick = list => list[rand(list.length)];
-  const directions = [[0,-1], [1,0], [0,1], [-1,0]];
+  const angle = () => Math.random() * Math.PI * 2;
 
-  // Tambahkan blok yang berbagi sisi agar kontur wilayah tetap menyatu.
-  function grow(size) {
-    const mid = Math.floor(size / 2);
-    const cells = new Set([mid * size + mid]);
-    const target = 9 + rand(size * size - 14);
-    while (cells.size < target) {
-      const frontier = [];
-      for (const id of cells) {
-        for (const [dx, dy] of directions) {
-          const x = id % size + dx, y = Math.floor(id / size) + dy;
-          const next = y * size + x;
-          if (x >= 0 && y >= 0 && x < size && y < size && !cells.has(next)) frontier.push(next);
-        }
+  // Bentuk dasar memanjang atau melebar dengan orientasi acak.
+  // Gelombang besar membentuk cabang dan teluk, yang kecil merinci tepinya.
+  function region(size) {
+    const direction = angle();
+    const cos = Math.cos(direction), sin = Math.sin(direction);
+    const aspect = 0.4 + Math.random() * 0.6;
+    const radius = size * (0.29 + Math.random() * 0.11);
+    const lobes = 2 + rand(4);
+    const a = angle(), b = angle(), c = angle();
+    const depth = 0.19 + Math.random() * 0.26;
+    const cells = new Set();
+    for (let v = 0; v < size; v++) {
+      for (let u = 0; u < size; u++) {
+        const x = u + 0.5 - size / 2, y = v + 0.5 - size / 2;
+        const dx = x * cos + y * sin;
+        const dy = (y * cos - x * sin) / aspect;
+        const t = Math.atan2(dy, dx);
+        const limit = radius * (1 + depth * Math.cos(lobes*t + a)
+          + 0.17 * Math.sin((lobes+2)*t + b) + 0.09 * Math.cos(9*t + c));
+        if (dx*dx + dy*dy <= limit*limit) cells.add(v * size + u);
       }
-      cells.add(pick(frontier));
     }
-    return [...cells].map(id => [id % size, Math.floor(id / size)]);
+    return cells;
   }
 
-  // Sisakan sisi luar setiap blok lalu telusuri satu putaran tertutup.
-  // Tolak simpul bersentuhan diagonal atau batas tambahan di dalam poligon.
-  function outline(blocks) {
+  // Hanya sisi petak yang berbatasan dengan ruang kosong yang digambar.
+  function outline(cells, size) {
     const edges = new Map();
-    for (const {u, v, w, h, neighbors} of blocks) {
-      const corners = [[u,v], [u+w,v], [u+w,v+h], [u,v+h]];
+    for (const id of cells) {
+      const x = id % size, y = Math.floor(id / size);
+      const corners = [[x,y], [x+1,y], [x+1,y+1], [x,y+1]];
+      const neighbors = [id-size, x < size-1 ? id+1 : -1, id+size, x > 0 ? id-1 : -1];
       for (let i = 0; i < 4; i++) {
-        if (neighbors[i]) continue;
+        if (cells.has(neighbors[i])) continue;
         const key = corners[i].join();
-        if (edges.has(key)) return null;
-        edges.set(key, [corners[i], corners[(i + 1) % 4]]);
+        if (edges.has(key)) return null; // Dua bagian hanya bertemu di sudut.
+        edges.set(key, corners[(i + 1) % 4]);
       }
     }
+
     const points = [];
-    let [point] = edges.values().next().value;
+    let point = edges.values().next().value;
     while (edges.has(point.join())) {
       const key = point.join();
       points.push(point);
-      point = edges.get(key)[1];
+      point = edges.get(key);
       edges.delete(key);
     }
-    if (edges.size) return null;
-    return points.filter(([x,y], i) => {
+    if (edges.size) return null; // Ada lubang atau bagian terpisah.
+    return points.filter(([x], i) => {
       const prev = points[(i + points.length - 1) % points.length];
       const next = points[(i + 1) % points.length];
       return (prev[0] === x) !== (next[0] === x);
     });
   }
 
-  function axis(size, indices, center) {
-    const cuts = [0];
-    // Batasi jumlah lebar semua blok pada sumbu ini hingga 32 petak.
-    for (let i = 0; i < size; i++) {
-      const available = 32 - cuts[i] - 4 * (size - i - 1);
-      const span = size === 4 ? 4 : 4 + rand(Math.min(6, available) - 3);
-      cuts.push(cuts[i] + span);
+  function random([cu, cv], previous = null, compact = false) {
+    const size = compact ? 16 : 32;
+    while (true) {
+      const points = outline(region(size), size);
+      if (!points || points.length < (compact ? 12 : 20)) continue;
+      const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+      const du = Math.round(cu) - Math.round((Math.min(...xs) + Math.max(...xs)) / 2);
+      const dv = Math.round(cv) - Math.round((Math.min(...ys) + Math.max(...ys)) / 2);
+      const next = points.map(([u,v]) => [u + du, v + dv]);
+      if (JSON.stringify(next) !== JSON.stringify(previous)) return next;
     }
-    const min = cuts[Math.min(...indices)], max = cuts[Math.max(...indices) + 1];
-    return cuts.map(value => value + Math.round(center) - Math.round((min + max) / 2));
-  }
-
-  function layout([cu, cv], compact) {
-    const size = compact ? 4 : 5 + rand(2);
-    const cells = grow(size);
-    const xs = axis(size, cells.map(([x]) => x), cu);
-    const ys = axis(size, cells.map(([,y]) => y), cv);
-    const blocks = cells.map(([x,y]) => ({
-      u: xs[x], v: ys[y], w: xs[x+1] - xs[x], h: ys[y+1] - ys[y],
-      neighbors: directions.map(([dx,dy]) => cells.some(([a,b]) => a === x+dx && b === y+dy))
-    }));
-    return outline(blocks);
-  }
-
-  function random(center, previous = null, compact = false) {
-    let points;
-    do {
-      points = layout(center, compact);
-    } while (!points || points.length < 6 || JSON.stringify(points) === JSON.stringify(previous));
-    return points;
   }
 
   return {random, area};
