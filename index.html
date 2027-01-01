@@ -10,22 +10,21 @@
     canvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
              touch-action: none; cursor: grab; user-select: none }
     canvas.drag { cursor: grabbing }
-    .controls { position: fixed; bottom: max(16px, env(safe-area-inset-bottom));
-      left: 50%; transform: translateX(-50%); display: flex; align-items: center;
-      padding: 5px; background: #202020; border: 1px solid #484848;
-      border-radius: 16px; box-shadow: 0 4px 18px #0008 }
-    button { display: grid; place-items: center; width: min(44px, 15vw); height: 44px;
-      border: 0; border-radius: 11px; background: transparent; color: #eee;
-      cursor: pointer; touch-action: manipulation }
-    button:hover { background: #383838 }
-    button:focus-visible { outline: 2px solid white }
+    .controls { position: fixed; display: flex;
+      top: calc(4px + env(safe-area-inset-top));
+      left: calc(4px + env(safe-area-inset-left)) }
+    button { display: grid; place-items: center; width: 32px; height: 32px;
+      padding: 0; border: 0; background: transparent; color: #ccc;
+      cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+    button:hover, button[aria-pressed=true] { color: white }
+    button:focus-visible { outline: 1px solid white; outline-offset: -3px }
     button:disabled { color: #777; cursor: default }
-    button[aria-pressed=true] { background: #eee; color: #181818 }
-    svg { width: 21px; height: 21px; fill: none; stroke: currentColor;
+    svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
       stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-    output { width: 48px; text-align: center; font: 500 13px system-ui;
-      font-variant-numeric: tabular-nums }
-    #reset { margin-left: 6px }
+    #level { position: fixed; left: calc(12px + env(safe-area-inset-left));
+      bottom: calc(10px + env(safe-area-inset-bottom)); color: #ccc;
+      font: 11px system-ui; font-variant-numeric: tabular-nums;
+      pointer-events: none; user-select: none }
     #animate[aria-pressed=true] #play,
     #animate[aria-pressed=false] #pause,
     #fullscreen[aria-pressed=true] #expand,
@@ -41,7 +40,6 @@
   <button id="out" title="Perkecil" aria-label="Perkecil">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
   </button>
-  <output id="level" aria-label="Zoom">100%</output>
   <button id="in" title="Perbesar" aria-label="Perbesar">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
   </button>
@@ -61,6 +59,7 @@
     </svg>
   </button>
 </div>
+<output id="level" aria-label="Zoom">100%</output>
 <div id="notice" role="status"></div>
 <script>
 'use strict';
