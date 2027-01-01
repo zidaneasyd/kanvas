@@ -35,7 +35,7 @@
   </style>
 </head>
 <body>
-<canvas id="kanvas" aria-label="Grid isometrik. Seret untuk menggeser, gulir untuk zoom, tekan 0 untuk kembali ke tengah."></canvas>
+<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, tekan 0 untuk kembali ke tengah."></canvas>
 <div role="group" aria-label="Kontrol kanvas" class="controls">
   <button id="out" title="Perkecil" aria-label="Perkecil">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
@@ -188,11 +188,13 @@ function cancel() {
 }
 
 canvas.onpointerdown = e => {
-  if (drag || !e.isPrimary || e.button !== 0) return;
+  const mouse = e.pointerType === 'mouse';
+  if (drag || !e.isPrimary || e.button !== (mouse ? 1 : 0)) return;
+  if (mouse) e.preventDefault(); // Cegah gulir otomatis dari klik tengah.
   const p = position(e);
   if (!inside(p)) return;
   pointer = p;
-  drag = {id:p.id};
+  drag = {id:p.id, mask:mouse ? 4 : 1};
   grip();
   canvas.classList.add('drag');
   try { canvas.setPointerCapture(p.id); } catch { /* Geser di dalam kanvas saja. */ }
@@ -208,7 +210,7 @@ function finish(e) {
 canvas.onpointermove = e => {
   if (drag) {
     if (drag.id !== e.pointerId) return;
-    if (!(e.buttons & 1)) return finish(e);
+    if (!(e.buttons & drag.mask)) return finish(e);
     pointer = position(e);
     if (!inside(pointer) && !canvas.hasPointerCapture(drag.id)) return cancel();
     const x = pointer.x - drag.dx, y = pointer.y - drag.dy;
