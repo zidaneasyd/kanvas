@@ -3,9 +3,9 @@ body { margin: 0; overflow: hidden }
 canvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
          touch-action: none; cursor: grab; user-select: none }
 canvas.drag { cursor: grabbing }
-#cut, .controls { position: fixed; top: calc(4px + env(safe-area-inset-top)) }
-#cut { left: calc(4px + env(safe-area-inset-left)) }
-#cut[hidden], #tools[hidden] { display: none }
+#back, #cut, .controls { position: fixed; top: calc(4px + env(safe-area-inset-top)) }
+#back, #cut { left: calc(4px + env(safe-area-inset-left)) }
+#tools [hidden] { display: none }
 .controls { display: flex;
   right: calc(4px + env(safe-area-inset-right)) }
 button { display: grid; place-items: center; width: 32px; height: 32px;
@@ -22,7 +22,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
   pointer-events: none; user-select: none }
 #area:empty { display: none }
 @media (max-width: 340px) {
-  #area { position: absolute; bottom: 100%; white-space: nowrap }
+  #tools:not([data-cut="true"]) #area { position: absolute; bottom: 100%; white-space: nowrap }
 }
 #animate { pointer-events: auto; margin-inline: -6px }
 #animate[aria-pressed=true] #wave,

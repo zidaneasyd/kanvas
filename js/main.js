@@ -27,6 +27,8 @@
 
   const tools = document.getElementById('tools');
   const cut = document.getElementById('cut');
+  const back = document.getElementById('back');
+  const editing = ['cut', 'polygon', 'run', 'animate', 'fps', 'render'].map(id => document.getElementById(id));
   let polygon = null;
   let anchor, fittedCenter;
   document.getElementById('polygon').onclick = () => {
@@ -43,17 +45,21 @@
     cut.hidden = false;
   };
 
-  cut.onclick = () => {
-    if (!polygon || tools.hidden) return;
-    renderer.setCut(true);
-    tools.hidden = true;
-  };
-
-  function restoreGrid() {
-    if (!tools.hidden) return;
-    renderer.setCut(false);
-    tools.hidden = false;
+  let cropped = false;
+  function setCut(active) {
+    if (!polygon || active === cropped) return;
+    cropped = active;
+    for (const control of editing) control.hidden = active;
+    back.hidden = !active;
+    tools.setAttribute('data-cut', String(active));
+    renderer.setCut(active);
+    camera.setLimits(active ? polygon : null);
   }
+  cut.onclick = () => setCut(true);
+  function restoreGrid() {
+    setCut(false);
+  }
+  back.onclick = restoreGrid;
   document.addEventListener('keyup', e => {
     if (e.key === 'Escape') restoreGrid();
   });

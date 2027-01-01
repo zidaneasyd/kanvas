@@ -148,11 +148,18 @@ test('gunting menyisakan grid di dalam poligon dan menghentikan animasi hingga k
   assert.ok(pending());
   assert.equal(before[0][3], null);
   cut.onclick();
-  assert.ok(tools.hidden);
+  assert.ok(!tools.hidden && !elements.back.hidden);
+  for (const id of ['in','out','reset','fullscreen','level','area']) assert.ok(!elements[id].hidden);
+  for (const id of ['cut','run','polygon','animate','fps','render']) assert.ok(elements[id].hidden);
   const [grid, boundary] = tick(40);
   assert.ok(!pending());
   assert.deepEqual(grid[3], boundary[2]);
-  assert.deepEqual(boundary, before[1]);
+  assert.deepEqual(boundary.slice(0,2), before[1].slice(0,2));
+  assert.equal(boundary[2].length, before[1][2].length);
+  boundary[2].forEach(([x,y], i) => {
+    const [u,v] = before[1][2][i];
+    assert.ok(Math.hypot(x-u, y-v) < 1e-6);
+  });
   assert.equal(boundary[3], null);
   kanvas.onpointermove({clientX: 2, clientY: 2, pointerType:'mouse', isPrimary:true});
   assert.ok(!pending());
@@ -162,7 +169,7 @@ test('gunting menyisakan grid di dalam poligon dan menghentikan animasi hingga k
   assert.deepEqual(zoomed[0][3], zoomed[1][2]);
   assert.ok(!pending());
   events.keyup({key:'Escape'});
-  assert.ok(!tools.hidden);
+  assert.ok(elements.back.hidden && !cut.hidden && !animate.hidden);
   const restored = tick(80);
   assert.equal(restored[0][3], null);
   assert.deepEqual(restored[1], zoomed[1]);
@@ -172,4 +179,52 @@ test('gunting menyisakan grid di dalam poligon dan menghentikan animasi hingga k
   events.dblclick();
   assert.ok(!tools.hidden);
   assert.equal(tick(120)[0][3], null);
+});
+
+test('pan dibatasi setelah digunting dan kembali bebas setelah tombol kembali', () => {
+  const {elements, tick, events} = loadApp();
+  const {kanvas, polygon, cut, back, reset} = elements;
+  tick(0);
+  polygon.onclick();
+  cut.onclick();
+  tick(20);
+  function pan(x, y) {
+    const e = {pointerId:1, pointerType:'mouse', isPrimary:true, button:1,
+      buttons:4, timeStamp:100, clientX:100, clientY:100, preventDefault() {}};
+    kanvas.onpointerdown(e);
+    kanvas.onpointermove({...e, clientX:x, clientY:y});
+    kanvas.onpointerup({...e, clientX:x, clientY:y, timeStamp:200});
+  }
+  function visible(points) {
+    for (const [x,y] of points) {
+      assert.ok(x >= 19.99 && x <= 880.01 && y >= 47.99 && y <= 552.01);
+    }
+  }
+  for (let i = 0; i < 4; i++) elements.out.onclick();
+  pan(899,599);
+  visible(tick(40)[1][2]);
+  events.wheel({clientX:899,clientY:599,deltaY:-5000,preventDefault() {}});
+  pan(880,580);
+  tick(60);
+  reset.onclick();
+  visible(tick(80)[1][2]);
+  back.onclick();
+  pan(899,599);
+  assert.ok(tick(100)[1][2].some(([x,y]) => x > 900 || y > 600));
+});
+
+test('kamera tidak tersesat di lekukan ketika poligon lebih besar dari layar', () => {
+  const source = readFileSync(join(__dirname, '../js/camera.js'), 'utf8');
+  const button = {};
+  const createCamera = vm.runInNewContext(source + '\ncreateCamera', {
+    document: {getElementById: () => button, addEventListener() {}},
+    window: {addEventListener() {}}
+  });
+  const camera = createCamera({addEventListener() {}}, () => {});
+  camera.resize(360, 300);
+  // Pusat layar semula di ruang kosong antara dua lengan bentuk U.
+  camera.setLimits([[-30,-30], [30,-30], [30,30], [24,30], [24,-24],
+                    [-24,-24], [-24,30], [-30,30]]);
+  const [x,y] = camera.world(180,150);
+  assert.ok(Math.max(Math.abs(x), -y) > 19);
 });

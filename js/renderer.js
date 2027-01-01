@@ -22,9 +22,16 @@ function createRenderer(ctx, camera, fps, render) {
   }
 
   function setTile(next, cameraChanged = false) {
-    if (cutBounds) {
-      if (cameraChanged) requestDraw();
-      return;
+    if (cutBounds && next) {
+      // Garis poligon mengikuti grid. Uji pusat petak terhadap sisi vertikal.
+      const [u, v] = next;
+      let inside = false;
+      for (let i = 0; i < polygon.length; i++) {
+        const [x, y] = polygon[i];
+        const [, y2] = polygon[(i + 1) % polygon.length];
+        if (x > u && (y > v) !== (y2 > v)) inside = !inside;
+      }
+      if (!inside) next = null;
     }
     if (!cameraChanged && next?.[0] === tile?.[0] && next?.[1] === tile?.[1]) return;
     tile = next;
@@ -124,7 +131,7 @@ function createRenderer(ctx, camera, fps, render) {
 
     if (tile) {
       traceRect(tile[0], tile[1], 1, 1);
-      ctx.fillStyle = animating ? `hsl(0 0% ${22 + 6 * Math.sin(time / 300)}%)` : '#292929';
+      ctx.fillStyle = animating && !cutBounds ? `hsl(0 0% ${22 + 6 * Math.sin(time / 300)}%)` : '#292929';
       ctx.fill();
     }
 

@@ -8,8 +8,67 @@ function createCamera(canvas, onChange) {
   let preferredZoom = DEFAULT_ZOOM;
   let pointer = null, drag = null, lastMiddle = null;
 
+  let limits = null;
+
+  function project(u, v) {
+    return [(u - v) * 32, (u + v) * 16];
+  }
+
   function screen(u, v) {
-    return [ox + (u - v) * 32 * zoom, oy + (u + v) * 16 * zoom];
+    const [x, y] = project(u, v);
+    return [ox + x * zoom, oy + y * zoom];
+  }
+
+  function setLimits(points) {
+    release();
+    lastMiddle = null;
+    limits = null;
+    if (points) {
+      const path = points.map(([u, v]) => project(u, v));
+      const xs = path.map(p => p[0]), ys = path.map(p => p[1]);
+      limits = {points, path, left: Math.min(...xs), right: Math.max(...xs),
+                top: Math.min(...ys), bottom: Math.max(...ys)};
+    }
+    document.getElementById('reset').title = limits ? 'Tampilkan seluruh poligon (0)' : 'Reset tampilan (0)';
+    refresh(true);
+  }
+
+  // Jika tapak muat, jaga tepinya di layar. Saat diperbesar, batasi
+  // pergeseran sampai sisi terjauh mencapai tepi ruang tampilan.
+  function clampAxis(offset, min, max, size, margin) {
+    const a = margin - min * zoom;
+    const b = size - margin - max * zoom;
+    return Math.min(Math.max(a, b), Math.max(Math.min(a, b), offset));
+  }
+
+  function constrain() {
+    const {path, left, right, top, bottom} = limits;
+    ox = clampAxis(ox, left, right, width, 20);
+    oy = clampAxis(oy, top, bottom, height, 48);
+    if ((right-left)*zoom <= width-40 || (bottom-top)*zoom <= height-96) return;
+
+    // Pada zoom tinggi, lekukan dalam bisa memenuhi layar dengan ruang kosong.
+    // Batasi jarak pusat layar ke sisi terdekat jika pusat di luar poligon.
+    const x = (width / 2 - ox) / zoom, y = (height / 2 - oy) / zoom;
+    let inside = false, distance = Infinity, dx, dy;
+    for (let i = 0; i < path.length; i++) {
+      const [a,b] = path[i], [c,d] = path[(i+1) % path.length];
+      const u = c-a, v = d-b;
+      if ((b > y) !== (d > y) && x < a + u*(y-b)/v) inside = !inside;
+      const t = Math.max(0, Math.min(1, ((x-a)*u + (y-b)*v) / (u*u + v*v)));
+      const vx = x-a-t*u, vy = y-b-t*v;
+      const r = Math.hypot(vx, vy);
+      if (r < distance) {
+        distance = r;
+        dx = vx;
+        dy = vy;
+      }
+    }
+    const radius = 0.35 * Math.min(width, height) / zoom;
+    if (!inside && distance > radius) {
+      ox += dx * (1 - radius / distance) * zoom;
+      oy += dy * (1 - radius / distance) * zoom;
+    }
   }
 
   function world(x, y) {
@@ -24,6 +83,10 @@ function createCamera(canvas, onChange) {
 
   function refresh(cameraChanged = false) {
     if (width === undefined) return;
+    if (limits && cameraChanged) {
+      constrain();
+      if (drag) grip();
+    }
     const tile = pointer && inside(pointer) ? world(pointer.x, pointer.y).map(Math.floor) : null;
     onChange(tile, cameraChanged);
   }
@@ -180,6 +243,10 @@ function createCamera(canvas, onChange) {
     lastMiddle = null;
     release();
     if (pointer?.type === 'touch') pointer = null;
+    if (limits) {
+      fit(limits.points, MAX_ZOOM);
+      return;
+    }
     const changed = ox !== width / 2 || oy !== height / 2 || zoom !== DEFAULT_ZOOM;
     ox = width / 2;
     oy = height / 2;
@@ -190,12 +257,12 @@ function createCamera(canvas, onChange) {
 
   // Hitung batas setelah proyeksi. Setiap poligon memakai zoom pilihan pengguna
   // sebagai batas atas agar zoom otomatis tidak terus mengecil.
-  function fit(points) {
+  function fit(points, ceiling = preferredZoom) {
     const projected = points.map(([u, v]) => screen(u, v));
     const xs = projected.map(p => p[0]), ys = projected.map(p => p[1]);
     const left = Math.min(...xs), right = Math.max(...xs);
     const top = Math.min(...ys), bottom = Math.max(...ys);
-    const scale = Math.max(MIN_ZOOM, Math.min(preferredZoom,
+    const scale = Math.max(MIN_ZOOM, Math.min(ceiling,
       zoom * (width - 40) / (right - left),
       zoom * (height - 96) / (bottom - top)));
     ox = width / 2 + (ox - (left + right) / 2) * scale / zoom;
@@ -207,7 +274,7 @@ function createCamera(canvas, onChange) {
   }
 
   return {
-    screen, world, resize, fit,
+    screen, world, resize, fit, setLimits,
     get width() { return width; },
     get height() { return height; },
     get zoom() { return zoom; }
