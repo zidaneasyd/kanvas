@@ -58,7 +58,7 @@
       <path id="pause" d="M8 5v14M16 5v14" stroke-width="3"/>
     </svg>
   </button>
-  <button id="polygon" title="Poligon" aria-label="Poligon" disabled>
+  <button id="polygon" title="Acak poligon" aria-label="Acak poligon">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <polygon points="12,2 22,9 18,21 6,21 2,9"/>
     </svg>
@@ -72,6 +72,23 @@ const canvas = document.getElementById('kanvas');
 const ctx = canvas.getContext('2d', {alpha: false});
 let width, height, density, ox, oy, zoom = 1;
 let pointer = null, drag = null, tile = null, frame = null, animating = false;
+
+let polygon = null;
+
+document.getElementById('polygon').onclick = () => {
+  const maxSide = 20;
+  const randomSide = () => 1 + Math.floor(Math.random() * maxSide);
+  let cols, rows;
+  do {
+    cols = randomSide();
+    rows = randomSide();
+  } while (polygon && cols === polygon.cols && rows === polygon.rows);
+
+  // Pusatkan di area yang terlihat dan kunci sudut pada titik grid.
+  const [cu, cv] = world(width / 2, height / 2);
+  polygon = {u: Math.round(cu - cols / 2), v: Math.round(cv - rows / 2), cols, rows};
+  requestDraw();
+};
 
 function screen(u, v) {
   return [ox + (u - v) * 32 * zoom, oy + (u + v) * 16 * zoom];
@@ -99,6 +116,15 @@ function requestDraw() {
   if (frame === null) frame = requestAnimationFrame(draw);
 }
 
+function traceRect(u, v, cols, rows) {
+  ctx.beginPath();
+  ctx.moveTo(...screen(u, v));
+  ctx.lineTo(...screen(u + cols, v));
+  ctx.lineTo(...screen(u + cols, v + rows));
+  ctx.lineTo(...screen(u, v + rows));
+  ctx.closePath();
+}
+
 function draw(time) {
   frame = null;
   if (animating) requestDraw();
@@ -124,15 +150,17 @@ function draw(time) {
   ctx.stroke();
 
   if (tile) {
-    const [u, v] = tile;
-    ctx.beginPath();
-    ctx.moveTo(...screen(u, v));
-    ctx.lineTo(...screen(u + 1, v));
-    ctx.lineTo(...screen(u + 1, v + 1));
-    ctx.lineTo(...screen(u, v + 1));
-    ctx.closePath();
+    traceRect(tile[0], tile[1], 1, 1);
     ctx.fillStyle = animating ? `hsl(0 0% ${22 + 6 * Math.sin(time / 300)}%)` : '#292929';
     ctx.fill();
+  }
+
+  if (polygon) {
+    const {u, v, cols, rows} = polygon;
+    traceRect(u, v, cols, rows);
+    ctx.strokeStyle = '#2684ff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
   }
 }
 
