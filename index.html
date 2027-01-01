@@ -21,7 +21,7 @@
     button:disabled { color: #777; cursor: default }
     svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
       stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-    #level { position: fixed; left: calc(12px + env(safe-area-inset-left));
+    #stats { position: fixed; display: flex; gap: 12px; left: calc(12px + env(safe-area-inset-left));
       bottom: calc(10px + env(safe-area-inset-bottom)); color: #ccc;
       font: 11px system-ui; font-variant-numeric: tabular-nums;
       pointer-events: none; user-select: none }
@@ -35,7 +35,7 @@
   </style>
 </head>
 <body>
-<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, tekan 0 untuk kembali ke tengah."></canvas>
+<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera."></canvas>
 <div role="group" aria-label="Kontrol kanvas" class="controls">
   <button id="out" title="Perkecil" aria-label="Perkecil">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
@@ -64,7 +64,11 @@
     </svg>
   </button>
 </div>
-<output id="level" aria-label="Zoom">100%</output>
+<div id="stats">
+  <output id="level" aria-label="Zoom">100%</output>
+  <span id="fps">0 FPS</span>
+  <span id="render">Render — ms</span>
+</div>
 <div id="notice" role="status"></div>
 <script>
 'use strict';
@@ -75,18 +79,48 @@ let pointer = null, drag = null, tile = null, frame = null, animating = false;
 
 let polygon = null;
 
-document.getElementById('polygon').onclick = () => {
-  const maxSide = 20;
-  const randomSide = () => 1 + Math.floor(Math.random() * maxSide);
-  let cols, rows;
-  do {
-    cols = randomSide();
-    rows = randomSide();
-  } while (polygon && cols === polygon.cols && rows === polygon.rows);
+function randomPolygon() {
+  const rand = n => Math.floor(Math.random() * n);
+  const cols = 5 + rand(16), rows = 5 + rand(16);
+  const count = 3 + rand(Math.min(7, cols) - 2);
+  const cuts = new Set();
+  while (cuts.size < count - 1) cuts.add(1 + rand(cols - 1));
+  const edges = [0, ...Array.from(cuts).sort((a,b) => a-b), cols];
 
-  // Pusatkan di area yang terlihat dan kunci sudut pada titik grid.
+  // Setiap pita melewati baris tengah agar bentuk menyatu tanpa sisi bersilangan.
+  const mid = Math.floor(rows / 2);
+  const top = [], bottom = [];
+  for (let i = 0; i < count; i++) {
+    let a = rand(mid + 1), b = mid + 1 + rand(rows - mid);
+    if (i && a === top[i-1] && b === bottom[i-1]) a = (a + 1) % (mid + 1);
+    top.push(a);
+    bottom.push(b);
+  }
+
+  const points = [[0, top[0]]];
+  for (let i = 1; i < count; i++) {
+    if (top[i] !== top[i-1]) points.push([edges[i], top[i-1]], [edges[i], top[i]]);
+  }
+  points.push([cols, top[count-1]], [cols, bottom[count-1]]);
+  for (let i = count - 1; i > 0; i--) {
+    if (bottom[i] !== bottom[i-1]) points.push([edges[i], bottom[i]], [edges[i], bottom[i-1]]);
+  }
+  points.push([0, bottom[0]]);
+
   const [cu, cv] = world(width / 2, height / 2);
-  polygon = {u: Math.round(cu - cols / 2), v: Math.round(cv - rows / 2), cols, rows};
+  const x = Math.round(cols / 2);
+  const y = Math.round((Math.min(...top) + Math.max(...bottom)) / 2);
+  const swap = rand(2);
+  return points.map(([u,v]) => {
+    const [du,dv] = swap ? [v-y, u-x] : [u-x, v-y];
+    return [Math.round(cu) + du, Math.round(cv) + dv];
+  });
+}
+
+document.getElementById('polygon').onclick = () => {
+  let next;
+  do { next = randomPolygon(); } while (JSON.stringify(next) === JSON.stringify(polygon));
+  polygon = next;
   requestDraw();
 };
 
@@ -125,7 +159,30 @@ function traceRect(u, v, cols, rows) {
   ctx.closePath();
 }
 
+const fps = document.getElementById('fps');
+const render = document.getElementById('render');
+const samples = [];
+let statsTimer = null, lastUpdate = -Infinity;
+
+function updateStats(time, duration) {
+  samples.push(time);
+  while (samples[0] <= time - 1000) samples.shift();
+  if (time - lastUpdate >= 250 || !animating) {
+    fps.textContent = samples.length + ' FPS';
+    render.textContent = 'Render ' + duration.toFixed(2) + ' ms';
+    lastUpdate = time;
+  }
+  clearTimeout(statsTimer);
+  // Saat kanvas diam, perbarui angka sekali tanpa meminta frame tambahan.
+  statsTimer = setTimeout(() => {
+    fps.textContent = '0 FPS';
+    samples.length = 0;
+    lastUpdate = -Infinity;
+  }, 1000);
+}
+
 function draw(time) {
+  const start = performance.now();
   frame = null;
   if (animating) requestDraw();
   ctx.fillStyle = '#121212';
@@ -156,12 +213,15 @@ function draw(time) {
   }
 
   if (polygon) {
-    const {u, v, cols, rows} = polygon;
-    traceRect(u, v, cols, rows);
+    ctx.beginPath();
+    ctx.moveTo(...screen(...polygon[0]));
+    for (let i = 1; i < polygon.length; i++) ctx.lineTo(...screen(...polygon[i]));
+    ctx.closePath();
     ctx.strokeStyle = '#2684ff';
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+  updateStats(time, performance.now() - start);
 }
 
 function resize() {
@@ -209,7 +269,9 @@ function release() {
   if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
 
+let lastMiddle = null;
 function cancel() {
+  lastMiddle = null;
   release();
   pointer = null;
   refresh();
@@ -222,7 +284,7 @@ canvas.onpointerdown = e => {
   const p = position(e);
   if (!inside(p)) return;
   pointer = p;
-  drag = {id:p.id, mask:mouse ? 4 : 1};
+  drag = {id:p.id, mask:mouse ? 4 : 1, start:p, time:e.timeStamp, moved:false};
   grip();
   canvas.classList.add('drag');
   try { canvas.setPointerCapture(p.id); } catch { /* Geser di dalam kanvas saja. */ }
@@ -241,6 +303,7 @@ canvas.onpointermove = e => {
     if (!(e.buttons & drag.mask)) return finish(e);
     pointer = position(e);
     if (!inside(pointer) && !canvas.hasPointerCapture(drag.id)) return cancel();
+    if (Math.hypot(pointer.x-drag.start.x, pointer.y-drag.start.y) > 5) drag.moved = true;
     const x = pointer.x - drag.dx, y = pointer.y - drag.dy;
     const changed = x !== ox || y !== oy;
     ox = x;
@@ -252,7 +315,20 @@ canvas.onpointermove = e => {
   }
 };
 canvas.onpointerup = e => {
-  if (drag?.id === e.pointerId) finish(e);
+  if (drag?.id !== e.pointerId) return;
+  const {start, time, moved} = drag;
+  finish(e);
+  if (e.pointerType !== 'mouse' || e.button !== 1 || moved ||
+      e.timeStamp - time > 350 || Math.hypot(pointer.x-start.x, pointer.y-start.y) > 5) {
+    lastMiddle = null;
+    return;
+  }
+  if (lastMiddle && e.timeStamp - lastMiddle.time <= 400 &&
+      Math.hypot(pointer.x-lastMiddle.x, pointer.y-lastMiddle.y) <= 6) {
+    resetView();
+  } else {
+    lastMiddle = {x:pointer.x, y:pointer.y, time:e.timeStamp};
+  }
 };
 canvas.onpointerleave = e => {
   if (pointer?.id !== e.pointerId) return;
@@ -308,6 +384,7 @@ window.addEventListener('keydown', e => {
 
 document.getElementById('reset').onclick = resetView;
 function resetView() {
+  lastMiddle = null;
   release();
   if (pointer?.type === 'touch') pointer = null;
   const changed = ox !== width / 2 || oy !== height / 2 || zoom !== 1;
