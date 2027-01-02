@@ -30,6 +30,25 @@
   const tools=byId('tools'),cut=byId('cut'),back=byId('back');
   const editing=['cut','polygon','run','animate','fps','render'].map(byId);
   const follow=byId('follow'),footprint=byId('footprint'),ghost=byId('ghostBtn'),animation=byId('animate');
+  const miniControls={
+    frame:{button:byId('miniFrame'),label:'frame layar'},
+    character:{button:byId('miniCharacter'),label:'panah karakter'},
+    portals:{button:byId('miniPortals'),label:'penanda portal'}
+  };
+  function setMinimapVisibility(next) {
+    minimap.setVisibility(next);
+    const current=minimap.snapshot();
+    for(const [key,{button,label}] of Object.entries(miniControls)) {
+      button.setAttribute('aria-pressed',String(current[key]));
+      button.title=(current[key]?'Sembunyikan ':'Tampilkan ')+label;
+    }
+    renderer.requestDraw();changed();
+  }
+  for(const [key,{button}] of Object.entries(miniControls))
+    button.onclick=()=>{
+      const current=minimap.snapshot();
+      setMinimapVisibility({...current,[key]:!current[key]});
+    };
   const followLabel='Ikuti karakter pada zoom '+Math.round(camera.followZoom*100)+'%';
   follow.setAttribute('aria-label',followLabel);
   let world=WorldMaps.createStore(),polygon=null,activeMapId=null,rawCharacter=null;
@@ -52,6 +71,7 @@
     camera.setFollow(following);
     ghost.setAttribute('aria-pressed',String(player.ghost));
     byId('portalTool').disabled=!polygon;
+    byId('minimapPanel').hidden=!polygon;
     worldUI?.refresh();
   }
   function setFootprint(active) {
@@ -195,7 +215,7 @@
   function snapshot() {
     return WorldProject.build(world,{
       polygon,mapId:activeMapId,cropped,following,ghost:player.ghost,
-      camera:camera.snapshot(),player:player.snapshot(),showFootprint,animating
+      camera:camera.snapshot(),player:player.snapshot(),showFootprint,animating,minimap:minimap.snapshot()
     },rawCharacter);
   }
   function exportProject() {
@@ -220,6 +240,7 @@
       player.setGhost(Boolean(s.ghost));
       installMap(s.polygon?s.polygon.map(p=>p.slice()):null,{id:s.mapId||null,cutMode:s.cropped,entry:s.player});
       if(s.camera)camera.restore(s.camera);
+      setMinimapVisibility(s.minimap);
       setFootprint(s.showFootprint===true);
       setAnimating(s.animating===true);
       following=Boolean(s.following&&player.ready);
@@ -246,6 +267,7 @@
     changed:()=>{syncPortals();session?.save();},notify
   });
   byId('portalTool').onclick=()=>{player.stop();portalEditor.toggle();};
+  setMinimapVisibility();
   session=createWorldSession(notify,snapshot);
   updateControls();
   const saved=session.read();

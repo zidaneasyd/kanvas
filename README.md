@@ -112,9 +112,13 @@ Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ul
 
 Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat. Siluet seluruh kontur digambar tanpa border dan dengan isian semi-transparan; tidak ada panel latar. Panah biru menunjukkan posisi dan arah hadap karakter (termasuk delapan arah isometrik). Frame putih tipis 1 CSS px menunjukkan area layar kamera aktual.
 
-Skala minimap mengikuti seluruh map, bukan zoom/pan kamera utama. Frame bergerak dan berubah ukuran sesuai pan, zoom, follow, reset dan resize. Jika viewport lebih besar dari area minimap, frame dipotong pada tepi minimap; jika kamera berada seluruhnya di luar area minimap, frame tidak terlihat. Minimap tetap aktif dalam mode potong dan tidak menangkap input mouse/touch.
+Skala minimap mengikuti seluruh map, bukan zoom/pan kamera utama. Frame bergerak dan berubah ukuran sesuai pan, zoom, follow, reset dan resize. Jika viewport lebih besar dari area minimap, frame dipotong pada tepi minimap; jika kamera berada seluruhnya di luar area minimap, frame tidak terlihat. Minimap tetap aktif dalam mode potong. Kanvas minimap tidak menangkap input mouse/touch.
 
-Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketika kontur, ukuran, posisi/arah karakter atau area kamera berubah. Tidak ada timer atau rAF tambahan.
+Di atas minimap terdapat lima ikon kecil tanpa border atau latar: frame layar, panah karakter, penanda portal, Camera Focus (C), dan Ghost (G). Tiga ikon pertama mengatur visibilitas layer minimap secara independen (default aktif), tanpa mengubah karakter, kamera atau portal di kanvas utama. Preferensi layer disimpan di projek JSON dan sesi.
+
+Portal pada map aktif ditandai dengan garis 2 CSS px, enam strip biru-putih bergantian. Penanda mengikuti arah dan titik tengah ruas portal; panjang visual minimal 12 px membantu strip tetap terbaca pada map besar.
+
+Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketika kontur, ukuran, layer, portal, posisi/arah karakter yang terlihat atau area kamera yang terlihat berubah. Tidak ada timer atau rAF tambahan.
 
 ## Kontrol kanvas
 

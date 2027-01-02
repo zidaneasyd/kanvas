@@ -9,7 +9,7 @@ function createRenderer(ctx, camera, fps, render, minimap) {
   let grid = null, cutGrid = null, showFootprint = false;
   let portals=[], preview=null, hover=null, onPose=null, spriteTimer=null;
 
-  function setPortals(next) { portals=next||[];requestDraw(); }
+  function setPortals(next) { portals=next||[];minimap.setPortals(portals);requestDraw(); }
   function setPortalPreview(next, edge=null) { preview=next;hover=edge;requestDraw(); }
   function setPoseListener(fn) { onPose=fn; }
   function contains(u,v) { return Boolean(grid?.contains(u,v)); }

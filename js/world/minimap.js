@@ -43,14 +43,37 @@ const MinimapGeometry = (() => {
     return [[x+a*6,y+b*6],[x-a*4-b*3.7,y-b*4+a*3.7],
       [x-a*2,y-b*2],[x-a*4+b*3.7,y-b*4-a*3.7]];
   }
-  return {fit,viewport,arrow};
+  function portalStripes(view,segment) {
+    const a=view.screen(segment[0],segment[1]),b=view.screen(segment[2],segment[3]);
+    const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+    if(!length)return [];
+    // Enam strip tetap terbaca ketika ruas portal asli sangat kecil.
+    // Pertahankan titik tengah dan orientasi geometris portal.
+    const span=Math.max(length,Math.min(12,view.width-2,view.height-2));
+    const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
+    const point=i=>[x+dx/length*span*(i/6-0.5),y+dy/length*span*(i/6-0.5)];
+    return Array.from({length:6},(_,i)=>({a:point(i),b:point(i+1),color:i%2?'#f4f7fa':'#2684ff'}));
+  }
+  return {fit,viewport,arrow,portalStripes};
 })();
 
 function createMinimap(canvas,camera) {
   const ctx=canvas.getContext('2d');
   let polygon=null,view=null,layout=null,previous=null;
+  let portals=[],portalKey='',visibility={frame:true,character:true,portals:true};
+  function snapshot(){return {...visibility};}
+  function setVisibility(next) {
+    const normalized={frame:next?.frame!==false,character:next?.character!==false,portals:next?.portals!==false};
+    if(Object.keys(normalized).some(key=>normalized[key]!==visibility[key]))previous=null;
+    visibility=normalized;
+  }
+  function setPortals(next) {
+    const segments=(next||[]).map(p=>p.segment.slice()),key=segments.map(s=>s.join(',')).join(';');
+    if(key!==portalKey&&visibility.portals)previous=null;
+    portals=segments;portalKey=key;
+  }
   function setMap(points) {
-    polygon=points;view=null;layout=null;previous=null;
+    polygon=points;view=null;layout=null;previous=null;portals=[];portalKey='';
     canvas.hidden=!polygon;
   }
   function trace(points) {
@@ -73,8 +96,9 @@ function createMinimap(canvas,camera) {
       view=MinimapGeometry.fit(polygon,camera.project,width,height);
       layout=stamp;previous=null;
     }
-    const frame=MinimapGeometry.viewport(view,camera);
-    const state=[...(frame||[null,null,null,null]),pose?.u,pose?.v,pose?.facing.x,pose?.facing.y,pose?.ghost];
+    const frame=visibility.frame?MinimapGeometry.viewport(view,camera):null;
+    const actor=visibility.character?pose:null;
+    const state=[...(frame||[null,null,null,null]),actor?.u,actor?.v,actor?.facing.x,actor?.facing.y,actor?.ghost];
     // Animasi idle/pulse tidak merender ulang minimap jika geometri sama.
     if(previous&&state.every((n,i)=>n===previous[i]))return;
     previous=state;
@@ -87,12 +111,19 @@ function createMinimap(canvas,camera) {
       ctx.lineWidth=1;
       ctx.strokeRect(...frame);
     }
-    const marker=MinimapGeometry.arrow(view,pose);
+    if(visibility.portals&&portals.length) {
+      ctx.lineWidth=2;ctx.lineCap='butt';
+      for(const segment of portals)for(const strip of MinimapGeometry.portalStripes(view,segment)) {
+        ctx.beginPath();ctx.moveTo(...strip.a);ctx.lineTo(...strip.b);
+        ctx.strokeStyle=strip.color;ctx.stroke();
+      }
+    }
+    const marker=MinimapGeometry.arrow(view,actor);
     if(marker) {
       trace(marker);
-      ctx.fillStyle=pose.ghost?'rgba(112,189,255,0.55)':'#70bdff';
+      ctx.fillStyle=actor.ghost?'rgba(112,189,255,0.55)':'#70bdff';
       ctx.fill();
     }
   }
-  return {setMap,draw};
+  return {setMap,setPortals,setVisibility,snapshot,draw};
 }

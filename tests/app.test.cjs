@@ -58,10 +58,11 @@ function loadApp(width = 900, height = 600, storage) {
   let miniPath;
   const miniCtx={
     setTransform(...matrix){this.matrix=matrix;},
-    clearRect(){miniFrames.push({fills:[],frame:null,matrix:this.matrix});},
+    clearRect(){miniFrames.push({fills:[],frame:null,portals:[],matrix:this.matrix});},
     beginPath(){miniPath=[];},moveTo(x,y){miniPath.push([x,y]);},lineTo(x,y){miniPath.push([x,y]);},
     closePath(){},fill(){miniFrames.at(-1).fills.push({style:this.fillStyle,points:miniPath.slice()});},
-    strokeRect(...rect){miniFrames.at(-1).frame={rect,width:this.lineWidth,style:this.strokeStyle};}
+    strokeRect(...rect){miniFrames.at(-1).frame={rect,width:this.lineWidth,style:this.strokeStyle};},
+    stroke(){miniFrames.at(-1).portals.push({points:miniPath.slice(),width:this.lineWidth,style:this.strokeStyle});}
   };
   Object.assign(elements.minimap,{getContext:()=>miniCtx,
     getBoundingClientRect:()=>({width:Math.min(220,width*0.4),height:Math.min(160,height*0.27)})});
@@ -498,7 +499,7 @@ test('capture, dialog daftar, graf dan pemulihan session menjaga map serta kamer
 
 test('editor portal pilih dua ruas, berpindah peta, dan hapus pasangan melalui klik kanan',()=>{
   const storage=memoryStorage(fixture());
-  const {elements:e,tick,events}=loadApp(900,600,storage);
+  const {elements:e,tick,events,miniFrames}=loadApp(900,600,storage);
   tick(1);e.portalTool.onclick();assert.equal(e.portalTool['aria-pressed'],'true');
   pointer(events,storage.snapshot().state.camera,6,3);
   assert.ok(!e.portalConfirm.hidden);
@@ -516,9 +517,11 @@ test('editor portal pilih dua ruas, berpindah peta, dan hapus pasangan melalui k
   assert.deepEqual(p.links[0].b,{mapId:'B',segment:[10,12,10,14]});
   assert.equal(e.portalTool['aria-pressed'],'false');
   tick(20);
+  assert.equal(miniFrames.at(-1).portals.length,6);
   const [clientX,clientY]=screenOf(p.state.camera,10,13);
   events.contextmenu({clientX,clientY,preventDefault(){}});
   assert.equal(storage.snapshot().links.length,0);
+  tick(21);assert.equal(miniFrames.at(-1).portals.length,0);
 });
 
 test('portal otomatis berpindah map saat lingkaran menyentuh ruas dan kamera follow tetap 100%',()=>{
@@ -698,4 +701,45 @@ test('minimap lock pada map, frame berubah sesuai pan/zoom/follow dan panah ikut
   assert.ok(arrow[0][0]>arrow[1][0]&&arrow[0][0]>arrow[3][0]); // arah timur
   events.keyup({key:'d',preventDefault(){}});tick(120);
   assert.ok(!pending());
+});
+
+test('tiga ikon layer minimap independen, portal enam strip 2px, preferensi tersimpan di sesi',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link]}));
+  const {elements:e,tick,miniFrames,sprites,events,pending}=loadApp(900,600,storage);
+  tick(1);
+  assert.equal(e.minimapPanel.hidden,false);
+  for(const id of ['miniFrame','miniCharacter','miniPortals'])assert.equal(e[id]['aria-pressed'],'true');
+  const initial=miniFrames.at(-1);
+  assert.equal(initial.frame.width,1);assert.equal(initial.fills.length,2);
+  assert.equal(initial.portals.length,6);
+  assert.ok(initial.portals.every(p=>p.width===2));
+  assert.deepEqual(initial.portals.map(p=>p.style),['#2684ff','#f4f7fa','#2684ff','#f4f7fa','#2684ff','#f4f7fa']);
+  e.miniFrame.onclick();tick(2);
+  assert.equal(miniFrames.at(-1).frame,null);
+  assert.equal(miniFrames.at(-1).fills.length,2);assert.equal(miniFrames.at(-1).portals.length,6);
+  e.miniCharacter.onclick();tick(3);
+  assert.equal(miniFrames.at(-1).fills.length,1);assert.equal(sprites.length,1);
+  e.miniPortals.onclick();tick(4);
+  assert.equal(miniFrames.at(-1).portals.length,0);
+  assert.ok(!pending());
+  events.pagehide();
+  assert.deepEqual(storage.snapshot().links,[link]);
+  assert.deepEqual(storage.snapshot().state.minimap,{frame:false,character:false,portals:false});
+  const restored=loadApp(900,600,storage);restored.tick(10);
+  for(const id of ['miniFrame','miniCharacter','miniPortals'])assert.equal(restored.elements[id]['aria-pressed'],'false');
+  assert.equal(restored.miniFrames.at(-1).frame,null);
+  assert.equal(restored.miniFrames.at(-1).fills.length,1);
+  assert.equal(restored.miniFrames.at(-1).portals.length,0);
+  restored.elements.miniPortals.onclick();restored.tick(11);
+  assert.equal(restored.miniFrames.at(-1).portals.length,6);
+  assert.equal(restored.miniFrames.at(-1).frame,null);
+  assert.equal(restored.miniFrames.at(-1).fills.length,1);
+  restored.elements.miniFrame.onclick();restored.elements.miniCharacter.onclick();restored.tick(12);
+  assert.equal(restored.miniFrames.at(-1).frame.width,1);
+  assert.equal(restored.miniFrames.at(-1).fills.length,2);
+  restored.elements.follow.onclick();restored.elements.ghostBtn.onclick();restored.tick(13);
+  assert.equal(restored.elements.follow['aria-pressed'],'true');
+  assert.equal(restored.elements.ghostBtn['aria-pressed'],'true');
+  assert.equal(restored.sprites[0].alpha,0.48);
 });

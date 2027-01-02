@@ -107,9 +107,17 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #inspectFrameLabel { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; color:#bcbcbc; font-size:11px }
 #inspectFrame { width:100%; background:#161616; border:1px solid #444; padding:5px; border-radius:4px; color:#dedede; font:12px system-ui }
 
-/* Overlay peta tanpa panel/border; hanya siluet, frame viewport, dan panah. */
-#minimap { position: fixed; right: calc(12px + env(safe-area-inset-right));
+/* Overlay minimap: ikon horizontal di atas kanvas, tanpa panel/border. */
+#minimapPanel { position: fixed; right: calc(12px + env(safe-area-inset-right));
   bottom: calc(38px + env(safe-area-inset-bottom)); width: min(220px, 40vw);
-  height: min(160px, 27vh); z-index: 1; pointer-events: none;
-  border: 0; background: transparent; }
-#minimap[hidden] { display: none }
+  display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+  z-index: 1; pointer-events: none; }
+#minimapPanel[hidden], #minimap[hidden] { display: none }
+#minimapTools { display: flex; justify-content: flex-end; gap: 2px; pointer-events: none; }
+#minimapTools button { width: 26px; flex: 0 1 26px; min-width: 20px;
+  height: 26px; pointer-events: auto; }
+#minimapTools button svg { width: 15px; height: 15px; }
+#minimapTools button[aria-pressed=true] { color: #70bdff; }
+#minimapTools button:disabled { color: #777; }
+#minimap { display: block; width: 100%; height: min(160px, 27vh);
+  pointer-events: none; border: 0; background: transparent; }

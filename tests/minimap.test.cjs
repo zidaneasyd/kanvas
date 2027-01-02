@@ -85,3 +85,44 @@ test('minimap transparan tanpa outline, frame 1 CSS px di DPR tinggi, cache redr
   minimap.setMap(null);assert.equal(canvas.hidden,true);
   minimap.draw(null);assert.equal(draws.length,3);
 });
+
+test('portal minimap dibagi enam strip biru putih kontinu, dengan orientasi dan titik tengah asli',()=>{
+  const view=G.fit(shape,project,220,160),segment=[1,2,2,2];
+  const stripes=G.portalStripes(view,segment);
+  assert.equal(stripes.length,6);
+  assert.deepEqual(plain(stripes.map(s=>s.color)),['#2684ff','#f4f7fa','#2684ff','#f4f7fa','#2684ff','#f4f7fa']);
+  for(let i=0;i<6;i++){
+    const {a,b}=stripes[i];
+    close(Math.hypot(b[0]-a[0],b[1]-a[1]),2);
+    close((b[0]-a[0])/(b[1]-a[1]),2);
+    if(i)assert.deepEqual(plain(a),plain(stripes[i-1].b));
+  }
+  assert.deepEqual(plain(stripes[3].a),plain(view.screen(1.5,2)));
+  const long=G.portalStripes(view,[-20,0,20,0]);
+  assert.deepEqual(plain(long[0].a),plain(view.screen(-20,0)));
+  assert.deepEqual(plain(long[5].b),plain(view.screen(20,0)));
+  assert.equal(G.portalStripes(view,[1,2,1,2]).length,0);
+});
+
+test('layer minimap dapat disembunyikan secara independen tanpa redraw untuk perubahan yang tidak terlihat',()=>{
+  const c=makeCamera(),draws=[];
+  const ctx={setTransform(){},clearRect(){draws.push({fills:0,frame:0,portals:0});},
+    beginPath(){},moveTo(){},lineTo(){},closePath(){},
+    fill(){draws.at(-1).fills++;},strokeRect(){draws.at(-1).frame++;},
+    stroke(){assert.equal(this.lineWidth,2);draws.at(-1).portals++;}};
+  const minimap=createMinimap({getContext:()=>ctx,getBoundingClientRect:()=>({width:220,height:160})},c);
+  const pose={u:0,v:0,facing:{x:1,y:0}};
+  minimap.setMap(shape);minimap.setPortals([{segment:[20,0,20,2]}]);minimap.draw(pose);
+  assert.deepEqual(draws.at(-1),{fills:2,frame:1,portals:6});
+  minimap.setVisibility({frame:false,character:false,portals:false});minimap.draw(pose);
+  assert.deepEqual(draws.at(-1),{fills:1,frame:0,portals:0});
+  c.ox+=30;minimap.setPortals([{segment:[20,2,20,4]},{segment:[-20,0,-20,2]}]);
+  minimap.draw({...pose,u:2});assert.equal(draws.length,2);
+  minimap.setVisibility({frame:false,character:false});minimap.draw(pose);
+  assert.deepEqual(draws.at(-1),{fills:1,frame:0,portals:12});
+  minimap.setPortals([]);minimap.draw(pose);
+  assert.deepEqual(draws.at(-1),{fills:1,frame:0,portals:0});
+  minimap.setVisibility();minimap.draw(pose);
+  assert.deepEqual(plain(minimap.snapshot()),{frame:true,character:true,portals:true});
+  assert.deepEqual(draws.at(-1),{fills:2,frame:1,portals:0});
+});
