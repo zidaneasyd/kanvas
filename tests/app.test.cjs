@@ -10,14 +10,17 @@ const vm = require('node:vm');
 function loadApp(width = 900, height = 600, storage, options={}) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
-  const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [], miniFrames = [];
+  const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [], miniFrames = [], nativeFaces = [], drawOrder = [];
   let frame,path,start,closed,now=1,nextTimer=0;
   const timers=new Map();
   const ctx = {
     save() { this.savedAlpha=this.globalAlpha; }, restore() { this.globalAlpha=this.savedAlpha; }, translate(x,y) { this.center = [x,y]; this.flip = false; },
     scale(x) { this.flip = x < 0; },
-    drawImage(...args) { sprites.push({args,center:this.center,flip:this.flip,smooth:this.imageSmoothingEnabled,alpha:this.globalAlpha??1}); },
-    setTransform() {}, fillRect() {}, closePath() { closed = start; }, fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang boleh diisi"); },
+    drawImage(...args) { drawOrder.push('character');sprites.push({args,center:this.center,flip:this.flip,smooth:this.imageSmoothingEnabled,alpha:this.globalAlpha??1}); },
+    setTransform() {}, fillRect() {}, closePath() { closed = start; }, fill() { assert.equal(path.length, 4, "Sorotan dan sisi balok harus memiliki empat titik");
+      if(['#50545a','#686d73','#92979d'].includes(this.fillStyle)){
+        nativeFaces.push({style:this.fillStyle,points:path.slice()});drawOrder.push('block');
+      } },
     beginPath() { path = []; closed = null; },
     ellipse(...args) { path.push(args); },
     moveTo(x, y) { start = path.length; path.push([x, y]); },
@@ -105,7 +108,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
   function tick(time) {
     const next = frame;
     now=time;frame = null;
-    strokes.length = sprites.length = 0;
+    strokes.length = sprites.length = nativeFaces.length = drawOrder.length = 0;
     next(time);
     return strokes.slice();
   }
@@ -114,7 +117,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
     assert.ok(entry,'timer '+delay+' tidak ditemukan');
     timers.delete(entry[0]);entry[1].fn();
   }
-  return {elements, events, tick, sprites, previews,downloads,miniFrames,graphFrames,resizeGraph:(w,h)=>{graphWidth=w;graphHeight=h;resizeObservers.get(elements.graphCanvas)?.();}, pending: () => Boolean(frame),
+  return {elements, events, tick, sprites, nativeFaces,drawOrder,previews,downloads,miniFrames,graphFrames,resizeGraph:(w,h)=>{graphWidth=w;graphHeight=h;resizeObservers.get(elements.graphCanvas)?.();}, pending: () => Boolean(frame),
     idle:()=>fireTimer(),hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),fireTimer};
 }
 
@@ -1550,4 +1553,27 @@ test('beberapa perpindahan draft disimpan bersama hanya setelah overlap terakhir
   assert.notDeepEqual(saved,project.graphPositions);
   assert.doesNotMatch(e.graphHint.textContent,/belum disimpan/);
   e.graphClose.onclick();a.events.pagehide();assert.deepEqual(storage.snapshot().graphPositions,saved);
+});
+
+
+test('balok native muncul ketika map dibuat, mengikuti zoom/cut dan tidak memakai aset gambar',()=>{
+  const a=loadApp();a.tick(1);assert.equal(a.nativeFaces.length,0);
+  a.elements.polygon.onclick();a.tick(2);assert.equal(a.nativeFaces.length,3);assert.equal(a.sprites.length,0);
+  const before=a.nativeFaces[0].points,zoom=Number(a.elements.level.value.replace('%',''))/100;
+  assert.ok(Math.abs(before[1][1]-before[2][1]-128*zoom)<1);
+  a.elements.cut.onclick();a.tick(3);assert.equal(a.nativeFaces.length,3);
+  a.elements.in.onclick();a.tick(4);assert.equal(a.nativeFaces.length,3);
+  const z=Number(a.elements.level.value.replace('%',''))/100,face=a.nativeFaces[0].points;
+  assert.ok(Math.abs(face[1][1]-face[2][1]-128*z)<1);
+});
+
+test('balok dan karakter di-render dalam urutan kedalaman, posisi/collision asli tetap',()=>{
+  const project=fixture({player:{u:1.5,v:1.5,facing:{x:0,y:1}}});
+  const storage=memoryStorage(project),a=loadApp(900,600,storage);
+  a.tick(1);assert.deepEqual(a.drawOrder,['character','block','block','block']);
+  const front=fixture({player:{u:4.5,v:4.5,facing:{x:0,y:1}}});
+  const b=loadApp(900,600,memoryStorage(front));b.tick(1);
+  assert.deepEqual(b.drawOrder,['block','block','block','character']);
+  assert.equal(b.nativeFaces.length,3);assert.equal(b.sprites.length,1);
+  assert.deepEqual(storage.snapshot().state.player,project.state.player);
 });

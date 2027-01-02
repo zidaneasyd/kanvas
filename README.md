@@ -190,3 +190,7 @@ Dari folder proyek, jalankan `node --test` dengan Node.js 20 atau lebih baru. Te
 ### World Map: posisi bebas
 
 Proyek v3 menyimpan posisi tampilan masing-masing map sebagai `graphPositions: [{mapId, u, v}]` (offset petak bulat relatif terhadap kontur asli). Slot lama `graphSlots` dimigrasikan menggunakan pitch 136 petak dan pembulatan ke grid terdekat; kontur dan portal gameplay tidak berubah. Peta yang belum mempunyai posisi ditempatkan otomatis dengan jarak awal 8 petak jika memungkinkan. Portal minimal 1 petak; default 3 jika tersedia, atau 1–2 jika ruas lebih pendek. Lebar manual tetap dapat disunting. Posisi bertumpuk tidak pernah masuk snapshot, sesi atau ekspor; tutup modal untuk membatalkan seluruh susunan sementara.
+
+### Objek native (eksperimen)
+
+Setiap kontur map yang aktif menampilkan satu balok Canvas, tanpa gambar eksternal. Alas mengikuti grid U/V (0,5 × 0,5 petak), tinggi 128 px pada zoom 100%, dan diposisikan pada petak valid terdekat dari pusat map. Balok mengikuti kamera, pan dan zoom. Render karakter menggunakan urutan kedalaman sederhana; balok masih objek visual, tidak memblokir collision atau membutuhkan data tersendiri dalam JSON proyek.
