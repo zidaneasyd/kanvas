@@ -37,12 +37,21 @@
     <button id="miniFrame" title="Sembunyikan frame layar" aria-label="Frame layar minimap" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1"/></svg></button>
     <button id="miniCharacter" title="Sembunyikan panah karakter" aria-label="Panah karakter minimap" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 17-8-4-8 4z"/></svg></button>
     <button id="miniPortals" title="Sembunyikan penanda portal" aria-label="Penanda portal minimap" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4h11v16M9 12h12m-4-4 4 4-4 4"/></svg></button>
+    <div id="followTools" role="group" aria-label="Kontrol Camera Follow">
     <button id="follow" disabled title="Buat peta untuk mengikuti karakter" aria-label="Ikuti karakter" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/>
         <circle cx="12" cy="13" r="4"/>
       </svg>
     </button>
+    <button id="followModeToggle" type="button" disabled title="Pilih mode Camera Follow" aria-label="Pilih mode Camera Follow" aria-expanded="false" aria-controls="followModeMenu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div id="followModeMenu" hidden role="group" aria-label="Mode Camera Follow">
+      <button id="followClassic" type="button" aria-pressed="true">Camera Follow Classic</button>
+      <button id="followBounded" type="button" aria-pressed="false">Camera Follow (Batas Map)</button>
+    </div>
+    </div>
     <button id="ghostBtn" disabled title="Ghost (G)" aria-label="Ghost" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V10a7 7 0 0 1 14 0v11l-3-3-4 3-4-3zM9 10h.1M15 10h.1"/></svg></button>
   </div>
   <canvas id="minimap" hidden aria-label="Minimap: map lengkap, posisi dan arah karakter, portal, serta frame kamera"></canvas>
@@ -193,7 +202,7 @@
       <dt>WASD / Panah</dt><dd>Gerak delapan arah</dd>
       <dt>Tahan X</dt><dd>Sprint 6× lebih cepat</dd>
       <dt>Spasi / Z</dt><dd>Naik level terbang / lompat</dd><dt>J</dt><dd>Toggle Jump</dd>
-      <dt>C</dt><dd>Kamera follow 100%</dd><dt>H</dt><dd>Collision lingkaran</dd>
+      <dt>C</dt><dd>Aktif/nonaktif mode Camera Follow terpilih (100%)</dd><dt>H</dt><dd>Collision lingkaran</dd>
       <dt>G</dt><dd>Ghost</dd><dt>0</dt><dd>Reset kamera</dd>
       <dt>M</dt><dd>Tampilkan/sembunyikan minimap</dd><dt>Shift + M</dt><dd>Simpan peta</dd>
       <dt>Alt + M</dt><dd>Peta sambungan spasial</dd>

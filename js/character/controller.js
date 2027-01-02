@@ -252,7 +252,7 @@ function characterKey(event) {
 
 function bindCharacterControls(player, toggleFollow, toggleFootprint, blocked = () => false, elevationChanged = () => {}) {
   function handle(event, down) {
-    if (down && (blocked() || event.altKey || event.ctrlKey || event.metaKey ||
+    if (down && (blocked(event) || event.altKey || event.ctrlKey || event.metaKey ||
         event.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName))) return;
     const key = characterKey(event);
     if (key === 'space' || key === 'z') {

@@ -49,12 +49,35 @@
       const current=minimap.snapshot();
       setMinimapVisibility({...current,[key]:!current[key]});
     };
-  const followLabel='Ikuti karakter pada zoom '+Math.round(camera.followZoom*100)+'%';
-  follow.setAttribute('aria-label',followLabel);
+  const followTools=byId('followTools'),followModeToggle=byId('followModeToggle'),followModeMenu=byId('followModeMenu');
+  const followOptions={classic:byId('followClassic'),bounded:byId('followBounded')};
+  const followLabels={classic:'Camera Follow Classic',bounded:'Camera Follow (Batas Map)'};
+  let followMode='classic';
+  function closeFollowMenu(refocus=false) {
+    followModeMenu.hidden=true;
+    followModeToggle.setAttribute('aria-expanded','false');
+    if(refocus)followModeToggle.focus();
+  }
+  followModeToggle.onclick=()=>{
+    if(!player.ready)return;
+    if(!followModeMenu.hidden){closeFollowMenu(true);return;}
+    mapSize.close();
+    followModeMenu.hidden=false;
+    followModeToggle.setAttribute('aria-expanded','true');
+    followOptions[followMode].focus();
+  };
+  for(const [mode,button] of Object.entries(followOptions))button.onclick=()=>{
+    if(!player.ready)return;
+    followMode=mode;following=true;
+    closeFollowMenu();follow.focus();updateControls();changed();
+  };
+  document.addEventListener('pointerdown',e=>{
+    if(!followModeMenu.hidden&&!followTools.contains?.(e.target))closeFollowMenu();
+  });
   let world=WorldMaps.createStore(),polygon=null,activeMapId=null,rawCharacter=null;
   let following=false,cropped=false,showFootprint=false,animating=false,minimapShown=true;
   let anchor,fittedCenter,worldUI=null,portalEditor=null;
-  const mapSize=createMapSizeControl(changed,()=>player.stop());
+  const mapSize=createMapSizeControl(changed,()=>{closeFollowMenu();player.stop();});
   let previousPose=null,cooldown=0,portalTransition=null;
   const portalFadeOut=240,portalCooldown=800;
   const portalFlash=byId('portalFlash');
@@ -84,17 +107,23 @@
   }
   function setMinimapShown(shown) {
     minimapShown=shown!==false;
+    if(!minimapShown)closeFollowMenu();
     minimap.setVisible(minimapShown);
     updateMinimapPanel();
     renderer.requestDraw();changed();
   }
   function updateControls() {
-    follow.disabled=footprint.disabled=ghost.disabled=jump.disabled=!player.ready;
+    follow.disabled=followModeToggle.disabled=footprint.disabled=ghost.disabled=jump.disabled=!player.ready;
     updateJumpControl();
-    if(!player.ready)following=false;
+    if(!player.ready){following=false;closeFollowMenu();}
+    const followLabel=followLabels[followMode]+' · '+Math.round(camera.followZoom*100)+'%';
+    follow.setAttribute('aria-label',followLabel);
     follow.setAttribute('aria-pressed',String(following));
-    follow.title=following?'Kembali ke kamera manual (C)':followLabel+' (C)';
-    camera.setFollow(following);
+    follow.title=following?'Kembali ke kamera manual (C) · '+followLabel:followLabel+' (C)';
+    followModeToggle.title='Pilih mode · '+followLabels[followMode];
+    for(const [mode,button] of Object.entries(followOptions))
+      button.setAttribute('aria-pressed',String(followMode===mode));
+    camera.setFollow(following,followMode);
     ghost.setAttribute('aria-pressed',String(player.ghost));
     byId('portalTool').disabled=!polygon;
     updateMinimapPanel();
@@ -115,6 +144,7 @@
   }
   follow.onclick=()=>{
     if(!player.ready)return;
+    closeFollowMenu();
     following=!following;updateControls();changed();
   };
   footprint.onclick=()=>{if(player.ready)setFootprint(!showFootprint);};
@@ -124,7 +154,8 @@
     updateControls();changed();
     notify(player.ghost?'Ghost aktif.':'Ghost nonaktif.');
   };
-  bindCharacterControls(player,follow.onclick,footprint.onclick,()=>Boolean(worldUI?.blocked||portalEditor?.active||mapSize.open),changed);
+  bindCharacterControls(player,follow.onclick,footprint.onclick,event=>Boolean(worldUI?.blocked||portalEditor?.active||mapSize.open||!followModeMenu.hidden||
+    event?.target===followModeToggle&&characterKey(event)==='space'),changed);
   function setAnimating(active) {
     animating=Boolean(active);
     animation.setAttribute('aria-pressed',String(animating));
@@ -186,6 +217,7 @@
   document.addEventListener('keyup',e=>{
     if(e.key!=='Escape')return;
     if(dialogEscape){dialogEscape=false;return;}
+    if(!followModeMenu.hidden){closeFollowMenu(true);return;}
     if(mapSize.open){mapSize.close();return;}
     if(!worldUI?.blocked&&!e.target?.closest?.('dialog')&&portalEditor?.active)portalEditor.stop();
   });
@@ -230,6 +262,7 @@
   function installMap(points,{id=null,cutMode=false,entry=null,preserveInput=false}={}) {
     if(!preserveInput)cancelPortalTransition();
     hideMapEntry();
+    closeFollowMenu();
     if(following)camera.setFollow(false);
     camera.setLimits(null);
     polygon=points;activeMapId=id;
@@ -301,7 +334,7 @@
 
   function snapshot() {
     return WorldProject.build(world,{
-      polygon,mapId:activeMapId,cropped,following,ghost:player.ghost,
+      polygon,mapId:activeMapId,cropped,following,followMode,ghost:player.ghost,
       camera:camera.snapshot(),player:player.snapshot(),...(player.jumpMode?{jumpMode:true}:{}),showFootprint,animating,minimap:minimap.snapshot(),minimapVisible:minimapShown,mapSize:mapSize.size
     },rawCharacter);
   }
@@ -323,6 +356,7 @@
       if(following)camera.setFollow(false);
       following=false;world=parsed.world;
       const s=parsed.state;
+      followMode=s.followMode==='bounded'?'bounded':'classic';
       mapSize.close();mapSize.setSize(s.mapSize);
       if(!parsed.legacy)applyCharacter(parsed.raw,parsed.asset);
       player.setGhost(Boolean(s.ghost));
@@ -385,7 +419,7 @@
   });
 
   window.addEventListener('keydown',e=>{
-    if(e.repeat||e.ctrlKey||e.metaKey||worldUI.blocked||mapSize.open||
+    if(e.repeat||e.ctrlKey||e.metaKey||worldUI.blocked||mapSize.open||!followModeMenu.hidden||
         e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return;
     const key=characterKey(e);
     let action;

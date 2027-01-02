@@ -3,6 +3,7 @@
 function createCamera(canvas, onChange) {
   const DEFAULT_ZOOM = 2;
   const FOLLOW_ZOOM = 1;
+  const FOLLOW_PADDING = 32; // Piksel layar ekstra di setiap tepi mode Batas Map.
   const MIN_ZOOM = 0.025;
   const MAX_ZOOM = 4;
   let width, height, ox, oy, zoom = DEFAULT_ZOOM;
@@ -10,7 +11,7 @@ function createCamera(canvas, onChange) {
   let pointer = null, drag = null, lastMiddle = null;
 
   let limits = null;
-  let manualView = null;
+  let manualView = null, followMode = 'classic';
 
   function centerOn(u, v) {
     const [x, y] = project(u, v);
@@ -18,8 +19,14 @@ function createCamera(canvas, onChange) {
     oy = height / 2 - y * zoom;
   }
 
-  function setFollow(active) {
-    if (active === Boolean(manualView)) return;
+  function setFollow(active, mode = followMode) {
+    const nextMode = mode === 'bounded' ? 'bounded' : 'classic';
+    const modeChanged = nextMode !== followMode;
+    followMode = nextMode;
+    if (active === Boolean(manualView)) {
+      if (active && modeChanged) refresh(true);
+      return;
+    }
     release();
     lastMiddle = null;
     if (active) {
@@ -40,7 +47,7 @@ function createCamera(canvas, onChange) {
     if (!manualView) return;
     centerOn(u, v);
     oy += followHeightPx*zoom;
-    if (limits) {
+    if (followMode === 'bounded' && limits) {
       ox = clampFollowAxis(ox, limits.left, limits.right, width);
       oy = clampFollowAxis(oy, limits.top, limits.bottom, height);
     }
@@ -78,10 +85,11 @@ function createCamera(canvas, onChange) {
     return Math.min(Math.max(a, b), Math.max(Math.min(a, b), offset));
   }
 
-  // Follow berhenti saat tepi viewport mencapai batas proyeksi map.
-  // Jika map lebih kecil daripada viewport, pusatkan map pada sumbu itu.
+  // Mode Batas Map berhenti setelah tepi kontur, dengan sedikit ruang ekstra.
+  // Jika seluruh batas yang diperluas muat, pusatkan map pada sumbu itu.
   function clampFollowAxis(offset, min, max, size) {
-    const lower = size - max * zoom, upper = -min * zoom;
+    const lower = size - max * zoom - FOLLOW_PADDING;
+    const upper = FOLLOW_PADDING - min * zoom;
     if (lower > upper) return (lower + upper) / 2;
     return Math.max(lower, Math.min(upper, offset));
   }
