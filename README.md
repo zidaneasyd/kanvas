@@ -12,7 +12,7 @@ Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows a
 
 1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.
 2. Gunakan **WASD** atau **tombol panah**. Tekan dua tombol untuk arah diagonal. Kecepatan di bidang peta tetap 5 petak/detik. Saat menyentuh dinding, karakter bisa bergeser mengikuti sisinya. Batas berlaku pada grid penuh dan potongan.
-3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 200%. Tekan lagi untuk memulihkan tampilan manual. **H** atau ikon tapak menampilkan batas tabrakan segi enam selebar ¾ petak.
+3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 100%. Tekan lagi untuk memulihkan posisi dan zoom kamera manual sebelumnya. **H** atau ikon tapak menampilkan batas tabrakan segi enam selebar ¾ petak.
 
 Contoh format JSON minimal
 

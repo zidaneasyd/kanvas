@@ -33,12 +33,14 @@
   const {player} = renderer;
   const follow = document.getElementById('follow');
   const footprint = document.getElementById('footprint');
+  const followLabel = 'Ikuti karakter pada zoom ' + Math.round(camera.followZoom * 100) + '%';
+  follow.setAttribute('aria-label', followLabel);
   let following = false;
   function updateControls() {
     follow.disabled = footprint.disabled = !player.ready;
     if (!player.ready) following = false;
     follow.setAttribute('aria-pressed', String(following));
-    follow.title = following ? 'Kembali ke kamera manual (C)' : 'Ikuti karakter pada 200% (C)';
+    follow.title = following ? 'Kembali ke kamera manual (C)' : followLabel + ' (C)';
     camera.setFollow(following);
   }
   follow.onclick = () => {

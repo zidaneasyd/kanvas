@@ -253,13 +253,15 @@ test('unggah sebelum map, kamera mengikuti kaki dan kembali ke tampilan manual t
   const manual = tick(1);
   const level = e.level.value;
   assert.ok(!e.follow.disabled && !pending());
+  assert.match(e.follow.title,/100%/);
+  assert.match(e.follow['aria-label'],/100%/);
   events.keydown({key:'c',preventDefault() {}});
   assert.equal(e.follow['aria-pressed'],'true');
-  assert.equal(e.level.value,'200%');
+  assert.equal(e.level.value,'100%');
   assert.ok(e.in.disabled && e.out.disabled && e.reset.disabled);
   tick(2);
   assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
-  assert.deepEqual(sprites[0].args.slice(1),[-4,-8,12,8]);
+  assert.deepEqual(sprites[0].args.slice(1),[-2,-4,6,4]);
   assert.equal(sprites[0].smooth,false);
   assert.ok(!pending());
   events.keydown({key:'a',preventDefault() {}});
@@ -296,7 +298,30 @@ test('ganti JSON pada mode potong, kesalahan impor menjaga aset dan acak ulang t
   e.back.onclick();
   e.polygon.onclick();
   tick(40);
-  assert.equal(e.level.value,'200%');
+  assert.equal(e.level.value,'100%');
   assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
   assert.ok(!pending());
+});
+
+test('zoom follow 100% terpisah dari zoom manual dan reset 200%', async () => {
+  const {elements:e, events, tick} = loadApp();
+  e.polygon.onclick();
+  await uploadCharacter(e,pixelAsset);
+  e.reset.onclick();
+  e.in.onclick();
+  tick(1);
+  assert.equal(e.level.value,'250%');
+  for (let i=0; i<2; i++) {
+    e.follow.onclick();
+    events.keydown({key:'0'});
+    events.wheel({clientX:50,clientY:50,deltaY:-300,preventDefault() {}});
+    tick(10+i*20);
+    assert.equal(e.level.value,'100%');
+    events.keydown({key:'c',preventDefault() {}});
+    tick(20+i*20);
+    assert.equal(e.level.value,'250%');
+    assert.ok(!e.in.disabled && !e.out.disabled && !e.reset.disabled);
+  }
+  events.keydown({key:'0'});
+  assert.equal(e.level.value,'200%');
 });
