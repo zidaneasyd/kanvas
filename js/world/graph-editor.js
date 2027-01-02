@@ -47,6 +47,9 @@ const GraphPortal = (() => {
       if(available(store,selection,w,ignoreId))return w;
     return 0;
   }
+  function preferredWidth(store,selection,ignoreId=null) {
+    return Math.min(WorldMaps.defaultPortalWidth,maxWidth(store,selection,ignoreId));
+  }
   function nearestTarget(store,layout,source,targetId,width,ignoreId=null) {
     const gm=layout.maps.find(m=>m.id===targetId),from=layout.maps.find(m=>m.id===source.mapId);
     if(!gm||!from||targetId===source.mapId)return null;
@@ -85,5 +88,5 @@ const GraphPortal = (() => {
     for(const link of layout.links)for(let i=1;i<link.path.length;i++)check(link,link.path[i-1],link.path[i]);
     return best;
   }
-  return {toGraph,toMap,segmentPoints,mid,snap,available,maxWidth,nearestTarget,fromEndpoint,pickLink};
+  return {toGraph,toMap,segmentPoints,mid,snap,available,maxWidth,preferredWidth,nearestTarget,fromEndpoint,pickLink};
 })();

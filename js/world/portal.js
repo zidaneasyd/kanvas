@@ -154,7 +154,7 @@ function createPortalEditor({canvas,camera,renderer,getPolygon,getMapId,ensureMa
     const endpoint={mapId:map.id,segment:selected.segment.slice()};
     if(!WorldMaps.validSegment(endpoint.segment,map.polygon)||
         getStore().portals(map.id).some(p=>WorldMaps.overlap(p.segment,endpoint.segment))) {
-      notify('Ruas portal minimal 3 petak dan tidak boleh bertumpuk.');return;
+      notify('Ruas portal minimal 1 petak dan tidak boleh bertumpuk.');return;
     }
     if(!source) {
       source=endpoint; selected=null; active=false;update();

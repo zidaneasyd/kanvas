@@ -122,3 +122,14 @@ test('portal pada peta berbeda dengan titik tengah tidak segaris tetap tersambun
   const w=out.links[0];assert.equal(w.path.length,2);
   assert.notEqual(Math.abs(w.b.point[0]-w.a.point[0]),2*Math.abs(w.b.point[1]-w.a.point[1]));
 });
+
+
+test('susunan draft boleh bertumpuk; layout biasa tetap menolak posisi bertumpuk',()=>{
+  const maps=[rect('A',0,0),rect('B',10,10)],positions=[{mapId:'A',u:0,v:0},{mapId:'B',u:-10,v:-10}];
+  const router=vm.runInContext('WorldLayout',env);
+  const preview=JSON.parse(JSON.stringify(router.layout(maps,[],'A',positions,true)));
+  assert.deepEqual(preview.positions,positions);
+  assert.deepEqual(preview.maps[0].points,preview.maps[1].points);
+  const normal=layout(maps,[],'A',positions);verify(maps,[],normal);
+  assert.notDeepEqual(normal.positions,positions);
+});

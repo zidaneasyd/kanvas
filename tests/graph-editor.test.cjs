@@ -28,10 +28,11 @@ test('portal lama menyisakan hanya ruas kosong; lebar tidak dapat melampaui cela
   const s=create();
   s.link({mapId:'A',segment:[106,51,106,55]},{mapId:'B',segment:[-20,21,-20,25]});
   const spec={mapId:'A',edge:[106,50,106,56],point:[106,53]};
-  assert.equal(editor.maxWidth(s,spec),0);
+  assert.equal(editor.maxWidth(s,spec),1);
+  assert.equal(editor.preferredWidth(s,spec),1);
   assert.equal(editor.available(s,spec,2),null);
   const a=editor.available(s,spec,1);
-  assert.equal(a,null);
+  assert.ok(!world.overlap(a.segment,s.portals('A')[0].segment));
   assert.equal(editor.available(s,spec,3),null);
 });
 
@@ -44,4 +45,14 @@ test('ruas portal sendiri boleh dipakai ulang saat edit dan klik penanda memilih
   const l=router.layout(s.all(),s.allLinks(),'A'),e=l.links[0];
   assert.equal(editor.pickLink(l,e.a.point,0.01),link.id);
   assert.equal(editor.pickLink(l,editor.mid([e.path[0],e.path[1]]),0.01),link.id);
+});
+
+
+test('lebar otomatis tiga petak jika cukup, satu atau dua pada ruas pendek',()=>{
+  const s=create();
+  for(const [edge,w] of [[[100,50,101,50],1],[[100,50,102,50],2],[[100,50,103,50],3],[[100,50,106,50],3]]) {
+    const selection={mapId:'A',edge,point:[100.5,50]};
+    assert.equal(editor.preferredWidth(s,selection),w);
+    assert.equal(world.length(editor.available(s,selection,w).segment),w);
+  }
 });

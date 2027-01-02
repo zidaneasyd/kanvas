@@ -166,13 +166,16 @@ test('proyek v3 migrasi slot lama ke offset integer dan roundtrip posisi bebas',
   assert.deepEqual(plain(Project.parse(data).world.graphPositions()),[]);
 });
 
-test('portal baru minimal 3 petak dan portal lama tetap dapat dibaca tanpa mengubahnya',()=>{
+test('portal baru minimal satu petak, default tiga atau panjang ruas yang lebih pendek',()=>{
   const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
-  const p={id:'old',a:{mapId:a.id,segment:[6,2,6,4]},b:{mapId:b.id,segment:[10,12,10,14]}};
-  assert.throws(()=>w.link(p.a,p.b),/minimal 3/);
-  w.replace({...w.snapshot(),links:[p]});assert.deepEqual(plain(w.allLinks()),[p]);
-  assert.throws(()=>w.updateLink(p.id,{mapId:a.id,segment:[0,1,0,3]},p.b),/minimal 3/);
-  assert.deepEqual(plain(w.updateLink(p.id,p.a,p.b)),p);
+  const first={mapId:a.id,segment:[6,2,6,3]},second={mapId:b.id,segment:[10,12,10,13]};
+  const p=w.link(first,second);
+  assert.equal(Maps.length(p.a.segment),1);assert.equal(Maps.length(p.b.segment),1);
+  assert.throws(()=>w.updateLink(p.id,{mapId:a.id,segment:[0,1,0,1.5]},p.b),/minimal 1/);
+  const edited=w.updateLink(p.id,{mapId:a.id,segment:[0,1,0,3]},p.b);
+  assert.equal(Maps.length(edited.a.segment),2);
+  const snapshot=w.snapshot();w.replace(snapshot);assert.deepEqual(plain(w.snapshot()),plain(snapshot));
+  for(let n=1;n<=6;n++)assert.equal(Maps.length(Maps.segmentAt([0,0,n,0],[0.5,0])),Math.min(n,3));
 });
 
 test('ID kosong pada file lama dibuat deterministik, nama diubah tanpa merusak referensi',()=>{

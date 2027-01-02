@@ -1391,16 +1391,16 @@ test('editor graf dapat mengganti map tujuan tanpa memindahkan karakter',()=>{
   assert.equal(updated.state.mapId,'A');assert.equal(e.graphDialog.open,true);
 });
 
-test('drag Alt+M: snap integer, tolak overlap, pan tengah, simpan sesi dan pertahankan gameplay',()=>{
+test('drag Alt+M: overlap tinggal sebagai draft, close reset, posisi bebas baru disimpan',()=>{
   const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
   const storage=memoryStorage(fixture({links:[link]})),a=loadApp(900,600,storage);a.tick(1);
   const {elements:e,events,graphFrames}=a,before=storage.snapshot().state;
   press(events,'m',{altKey:true});assert.equal(graphFrames.at(-1).blocks.length,0);
   assert.ok(graphFrames.at(-1).strokes.some(s=>s.style==='#929ca31a'));
-  const initial=storage.snapshot().graphPositions;
+  const initial=storage.snapshot().graphPositions,first=graphFrames.at(-1).fills.slice(0,2).map(f=>f.points);
   assert.equal(initial.length,2);
   const center=points=>points.reduce(([x,y],[u,v])=>[x+u/points.length,y+v/points.length],[0,0]);
-  const poly=id=>graphFrames.at(-1).fills[initial.findIndex(p=>p.mapId===id)].points;
+  const poly=id=>first[initial.findIndex(p=>p.mapId===id)];
   function drag(from,to,button=0,cancel=false){
     const p={button,pointerId:1,clientX:from[0],clientY:from[1],preventDefault(){}};
     e.graphCanvas.listeners.pointerdown(p);
@@ -1410,22 +1410,70 @@ test('drag Alt+M: snap integer, tolak overlap, pan tengah, simpan sesi dan perta
   }
   const as=initial.find(s=>s.mapId==='A'),baseWire=graphFrames.at(-1).strokes.find(s=>s.style==='#579de3b3').points;
   const start=center(poly('A')),other=center(poly('B'));
-  drag(start,other);assert.deepEqual(storage.snapshot().graphPositions,initial);
-  assert.match(e.graphHint.textContent,/bertumpuk/);
+  const assertDraft=()=>{
+    const frame=graphFrames.at(-1);
+    // Two footprints remain in the same spot after release, both red.
+    assert.deepEqual(frame.fills[0].points,frame.fills[1].points);
+    assert.equal(frame.strokes.filter(s=>s.style==='#e28c87').length,2);
+    assert.match(e.graphHint.textContent,/belum disimpan/);
+    events.pagehide();assert.deepEqual(storage.snapshot().graphPositions,initial);
+  };
+  drag(start,other);assertDraft();
+  // Rename refresh and saving a session do not clear the temporary layout
+  // or accidentally persist any of its invalid positions.
+  e.graphRename.onclick();e.graphName.value='Desa A';e.graphRenameSave.onclick();assertDraft();
+  e.graphClose.onclick();press(events,'m',{altKey:true});
+  assert.deepEqual(graphFrames.at(-1).fills.slice(0,2).map(f=>f.points),first);
+  assert.equal(graphFrames.at(-1).strokes.filter(s=>s.style==='#e28c87').length,0);
+  assert.deepEqual(storage.snapshot().graphPositions,initial);
+  drag(start,other);assertDraft();
   const pts=poly('A'),scale=(pts[1][0]-pts[0][0])/6;
   const target=[start[0]+(-17.3-8.1)*scale,start[1]+(-17.3+8.1)*scale/2];
-  drag(start,target,0,true);assert.deepEqual(storage.snapshot().graphPositions,initial);
-  drag(start,target);
+  drag(other,target,0,true);assertDraft();
+  // Move the topmost, selected overlapping map again. No auto-fit.
+  drag(other,target);
   const moved=storage.snapshot().graphPositions;
   assert.deepEqual(moved.find(s=>s.mapId==='A'),{mapId:'A',u:as.u-17,v:as.v+8});
   assert.deepEqual(moved.find(s=>s.mapId==='B'),initial.find(s=>s.mapId==='B'));
   assert.notDeepEqual(graphFrames.at(-1).strokes.find(s=>s.style==='#579de3b3').points,baseWire);
   assert.deepEqual(storage.snapshot().links,[link]);assert.deepEqual(storage.snapshot().state,before);
+  assert.equal(graphFrames.at(-1).strokes.filter(s=>s.style==='#e28c87').length,0);
   drag([120,120],[150,140],1);assert.deepEqual(storage.snapshot().graphPositions,moved);
   e.graphClose.onclick();events.pagehide();
   const restored=loadApp(900,600,storage);restored.tick(1);press(restored.events,'m',{altKey:true});
   assert.deepEqual(storage.snapshot().graphPositions,moved);
   assert.deepEqual(storage.snapshot().links,[link]);assert.equal(storage.snapshot().state.mapId,'A');
+});
+
+test('Alt+M: portal default tiga, tujuan sempit turun ke dua, ruas satu dapat dipilih',()=>{
+  const project=fixture();project.maps[1].polygon=[[10,10],[11,10],[11,12],[10,12]];
+  const storage=memoryStorage(project),a=loadApp(900,600,storage);a.tick(1);
+  const {elements:e,events,graphFrames}=a;
+  press(events,'m',{altKey:true});
+  const [from,to]=graphFrames.at(-1).fills.map(f=>f.points);
+  const midpoint=(p,q)=>p.map((v,i)=>(v+q[i])/2);
+  graphClick(a,midpoint(from[1],from[2]));
+  assert.equal(e.graphWidth.value,'3');
+  graphMap(a,storage,'B');assert.equal(e.graphWidth.value,'2');assert.equal(e.graphConnect.disabled,false);
+  e.graphCancel.onclick();
+  graphClick(a,midpoint(to[0],to[1]));
+  assert.equal(e.graphWidth.value,'1');
+  graphMap(a,storage,'A');assert.equal(e.graphConnect.disabled,false);e.graphConnect.onclick();
+  const link=storage.snapshot().links[0],width=s=>Math.hypot(s[2]-s[0],s[3]-s[1]);
+  assert.equal(width(link.a.segment),1);assert.equal(width(link.b.segment),1);
+});
+
+test('editor portal gameplay tetap memilih tiga pada ruas panjang dan satu pada ruas pendek',()=>{
+  const project=fixture();project.maps[1].polygon=[[10,10],[11,10],[11,12],[10,12]];
+  const storage=memoryStorage(project),a=loadApp(900,600,storage),e=a.elements;a.tick(1);
+  e.portalTool.onclick();pointer(a.events,storage.snapshot().state.camera,6,3);
+  assert.match(e.portalHintText.textContent,/Ruas 3 petak/);e.portalConfirm.onclick();
+  e.mapList.children[0].children[0].onclick();
+  pointer(a.events,storage.snapshot().state.camera,10.5,10);
+  assert.match(e.portalHintText.textContent,/Ruas 1 petak/);assert.equal(e.portalConfirm.disabled,false);
+  e.portalConfirm.onclick();
+  const link=storage.snapshot().links[0],width=s=>Math.hypot(s[2]-s[0],s[3]-s[1]);
+  assert.equal(width(link.a.segment),3);assert.equal(width(link.b.segment),1);
 });
 
 test('nama map di Alt+M dan daftar tersimpan, ID/portal/slot tetap sama',()=>{
@@ -1473,4 +1521,33 @@ test('zoom dan pan graf dipertahankan saat editor portal mengubah ukuran canvas 
   a.resizeGraph(855,510);
   assert.deepEqual(graphFrames.at(-1).fills[0].points,original);
   assert.equal(storage.snapshot().links.length,1);
+});
+
+test('beberapa perpindahan draft disimpan bersama hanya setelah overlap terakhir selesai',()=>{
+  const project=fixture();
+  project.maps.push({id:'C',polygon:rect(20,20)});
+  project.graphPositions=[{mapId:'A',u:0,v:0},{mapId:'B',u:4,v:-10},{mapId:'C',u:8,v:-20}];
+  const storage=memoryStorage(project),a=loadApp(900,600,storage);a.tick(1);
+  press(a.events,'m',{altKey:true});
+  const e=a.elements,center=points=>points.reduce(([x,y],[u,v])=>[x+u/points.length,y+v/points.length],[0,0]);
+  const polys=a.graphFrames.at(-1).fills.map(f=>f.points),[A,B,C]=polys.map(center);
+  const scale=(polys[0][1][0]-polys[0][0][0])/6;
+  const move=(p,u,v)=>[p[0]+(u-v)*scale,p[1]+(u+v)*scale/2];
+  function drag(from,to){
+    const p={button:0,pointerId:1,clientX:from[0],clientY:from[1],preventDefault(){}};
+    e.graphCanvas.listeners.pointerdown(p);
+    const q={...p,clientX:to[0],clientY:to[1]};
+    e.graphCanvas.listeners.pointermove(q);e.graphCanvas.listeners.pointerup(q);
+  }
+  drag(A,B);drag(C,move(C,0,9));
+  assert.deepEqual(storage.snapshot().graphPositions,project.graphPositions);
+  // A is drawn above B until another map is selected; after C is
+  // selected, map B is uppermost in the original order.
+  drag(B,move(B,0,-10));
+  const saved=storage.snapshot().graphPositions;
+  assert.equal(saved.length,3);
+  assert.deepEqual(saved.find(p=>p.mapId==='C'),{mapId:'C',u:8,v:-11});
+  assert.notDeepEqual(saved,project.graphPositions);
+  assert.doesNotMatch(e.graphHint.textContent,/belum disimpan/);
+  e.graphClose.onclick();a.events.pagehide();assert.deepEqual(storage.snapshot().graphPositions,saved);
 });

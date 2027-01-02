@@ -2,7 +2,7 @@
 
 // Model dunia tidak bergantung pada Canvas, kamera, maupun sumber sprite.
 const WorldMaps = (() => {
-  const MAX_MAPS = 200, MAX_LINKS = 2000, MIN_PORTAL_WIDTH = 3;
+  const MAX_MAPS = 200, MAX_LINKS = 2000, MIN_PORTAL_WIDTH = 1, DEFAULT_PORTAL_WIDTH = 3;
   const copy = value => JSON.parse(JSON.stringify(value));
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
   const key = (u,v) => u+','+v;
@@ -85,7 +85,7 @@ const WorldMaps = (() => {
     }
     return null;
   }
-  function segmentAt(edge,point,width=MIN_PORTAL_WIDTH) {
+  function segmentAt(edge,point,width=DEFAULT_PORTAL_WIDTH) {
     const axis=edge[0]===edge[2]?1:0;
     const lo=Math.min(edge[axis],edge[axis+2]),hi=Math.max(edge[axis],edge[axis+2]);
     const size=Math.min(width,hi-lo);
@@ -186,16 +186,16 @@ const WorldMaps = (() => {
       return links.flatMap(link=>link.a.mapId===id?[{id:link.id,segment:link.a.segment,destination:link.b}]:
         link.b.mapId===id?[{id:link.id,segment:link.b.segment,destination:link.a}]:[]);
     }
-    function checkEndpoint(endpoint,ignoreId=null,minWidth=MIN_PORTAL_WIDTH) {
+    function checkEndpoint(endpoint,ignoreId=null) {
       const map=get(endpoint?.mapId);
-      if(!map||!validSegment(endpoint.segment,map.polygon,minWidth)) throw new Error('Portal harus berada di ruas kontur minimal '+minWidth+' petak.');
+      if(!map||!validSegment(endpoint.segment,map.polygon)) throw new Error('Portal harus berada di ruas kontur minimal '+MIN_PORTAL_WIDTH+' petak.');
       if(portals(map.id).some(p=>p.id!==ignoreId&&overlap(p.segment,endpoint.segment))) throw new Error('Ruas portal bertumpuk.');
       return {mapId:map.id,segment:endpoint.segment.slice()};
     }
-    function addLink(a,b,id,minWidth) {
+    function link(a,b,id) {
       if(links.length>=MAX_LINKS) throw new Error('Batas jumlah portal tercapai.');
       if(a?.mapId===b?.mapId) throw new Error('Pilih peta tujuan yang berbeda.');
-      const aa=checkEndpoint(a,null,minWidth),bb=checkEndpoint(b,null,minWidth);
+      const aa=checkEndpoint(a),bb=checkEndpoint(b);
       if(id===undefined) {
         let n=1;
         while(links.some(l=>l.id==='PRT-'+n)) n++;
@@ -206,15 +206,12 @@ const WorldMaps = (() => {
       links.push(record);
       return record;
     }
-    function link(a,b,id) { return addLink(a,b,id,MIN_PORTAL_WIDTH); }
     function updateLink(id,a,b) {
       const index=links.findIndex(l=>l.id===id);
       if(index<0)throw new Error('Sambungan tidak ditemukan.');
       if(a?.mapId===b?.mapId)throw new Error('Pilih peta tujuan yang berbeda.');
       // Validate both endpoints before mutating the pair; retain its identity.
-      const prev=links[index],same=(x,y)=>x?.mapId===y.mapId&&JSON.stringify(x.segment)===JSON.stringify(y.segment);
-      const record={id,a:checkEndpoint(a,id,same(a,prev.a)?1:MIN_PORTAL_WIDTH),
-        b:checkEndpoint(b,id,same(b,prev.b)?1:MIN_PORTAL_WIDTH)};
+      const record={id,a:checkEndpoint(a,id),b:checkEndpoint(b,id)};
       links[index]=record;return record;
     }
     function unlink(id) { links=links.filter(l=>l.id!==id); }
@@ -268,12 +265,12 @@ const WorldMaps = (() => {
         }
         for (const l of data.links) {
           if(!l||typeof l.id!=='string') throw new Error('Portal tidak valid.');
-          addLink(l.a,l.b,l.id,1);
+          link(l.a,l.b,l.id);
         }
         setGraphPositions(data.graphPositions!==undefined?data.graphPositions:migrateSlots(maps,data.graphSlots??[]));
       } catch(error) { maps=previous.maps;links=previous.links;graphPositions=previous.graphPositions;throw error; }
     }
     return {all,get,find,capture,rename,portals,link,updateLink,unlink,remove,snapshot,replace,allLinks,graphPositions:()=>copy(graphPositions),setGraphPositions,moveGraphMap,canPlaceGraphMap};
   }
-  return {minPortalWidth:MIN_PORTAL_WIDTH,geometry,footprintsOverlap,validPosition,createStore,validContour,signature,idOf,edges,project,segmentAt,validSegment,overlap,inward,length};
+  return {minPortalWidth:MIN_PORTAL_WIDTH,defaultPortalWidth:DEFAULT_PORTAL_WIDTH,geometry,footprintsOverlap,validPosition,createStore,validContour,signature,idOf,edges,project,segmentAt,validSegment,overlap,inward,length};
 })();

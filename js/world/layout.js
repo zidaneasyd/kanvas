@@ -156,7 +156,7 @@ const WorldLayout = (() => {
 
   // Each map has an independent integer translation in unrestricted U/V
   // coordinates. Keep saved positions; place new maps near linked endpoints.
-  function layout(maps,links,activeId=null,savedPositions=[]) {
+  function layout(maps,links,activeId=null,savedPositions=[],allowOverlap=false) {
     const nodes=new Map(maps.map(m=>[m.id,{id:m.id,points:m.polygon,box:bounds(m.polygon),offset:null,neighbors:[]}]));
     const valid=[];
     for(const link of links) {
@@ -174,7 +174,7 @@ const WorldLayout = (() => {
     const place=(n,p)=>{n.offset=p;pending.delete(n);placed.push(n);};
     for(const p of savedPositions) {
       const n=nodes.get(p.mapId);
-      if(n&&pending.has(n)&&canPlace(n,[p.u,p.v]))place(n,[p.u,p.v]);
+      if(n&&pending.has(n)&&WorldMaps.validPosition(p.u,p.v)&&(allowOverlap||canPlace(n,[p.u,p.v])))place(n,[p.u,p.v]);
     }
     const partner=(edge,node)=>edge.a.node===node?[edge.a,edge.b]:[edge.b,edge.a];
     const anchors=n=>n.neighbors.map(e=>partner(e,n)).filter(([,other])=>other.node.offset!==null);
