@@ -27,7 +27,7 @@ const GraphPortal = (() => {
   // Enumerate legal integer starts; existing occupied portal intervals are
   // respected even when imported endpoints use fractional grid coordinates.
   function available(store,selection,width,ignoreId=null) {
-    if(!selection||!Number.isInteger(width)||width<1)return null;
+    if(!selection||!Number.isInteger(width)||width<WorldMaps.minPortalWidth)return null;
     const {mapId,edge,point}=selection;
     const axis=edge[0]===edge[2]?1:0;
     const min=Math.min(edge[axis],edge[axis+2]),max=Math.max(edge[axis],edge[axis+2]);
@@ -43,7 +43,7 @@ const GraphPortal = (() => {
   }
   function maxWidth(store,selection,ignoreId=null) {
     if(!selection)return 0;
-    for(let w=Math.min(Polygon.maxSize,Math.floor(WorldMaps.length(selection.edge)));w>0;w--)
+    for(let w=Math.min(Polygon.maxSize,Math.floor(WorldMaps.length(selection.edge)));w>=WorldMaps.minPortalWidth;w--)
       if(available(store,selection,w,ignoreId))return w;
     return 0;
   }

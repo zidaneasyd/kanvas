@@ -25,12 +25,12 @@ test('capture peta tidak menggandakan bentuk dengan putaran titik berbeda, dan h
   const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
   assert.equal(w.capture(box(0,0).reverse()).id,a.id);
   assert.equal(w.all().length,2);
-  const p=w.link({mapId:a.id,segment:[6,2,6,4]},{mapId:b.id,segment:[10,12,10,14]});
+  const p=w.link({mapId:a.id,segment:[6,2,6,5]},{mapId:b.id,segment:[10,12,10,15]});
   assert.equal(w.portals(a.id)[0].destination.mapId,b.id);
   assert.equal(w.portals(b.id)[0].destination.mapId,a.id);
   assert.equal(w.portals(b.id)[0].id,p.id);
-  assert.throws(()=>w.link({mapId:a.id,segment:[6,1,6,3]},{mapId:b.id,segment:[16,12,16,14]}),/bertumpuk/);
-  assert.throws(()=>w.link({mapId:a.id,segment:[5,1,5,3]},{mapId:b.id,segment:[16,12,16,14]}),/kontur/);
+  assert.throws(()=>w.link({mapId:a.id,segment:[6,1,6,4]},{mapId:b.id,segment:[16,12,16,15]}),/bertumpuk/);
+  assert.throws(()=>w.link({mapId:a.id,segment:[5,1,5,4]},{mapId:b.id,segment:[16,12,16,15]}),/kontur/);
   assert.throws(()=>w.link({mapId:a.id,segment:[0,2,0,4]},{mapId:a.id,segment:[0,4,0,6]}),/berbeda/);
   const snapshot=w.snapshot();
   w.remove(b.id);assert.equal(w.portals(a.id).length,0);
@@ -66,7 +66,7 @@ test('portal snap dari koordinat layar dan ruas selalu sejajar kontur',()=>{
   const snap=Portal.snap(camera,points,camera.screen(2,0));
   assert.deepEqual(plain(snap.edge),[0,0,6,0]);
   const seg=Maps.segmentAt(snap.edge,snap.point);
-  assert.deepEqual(plain(seg),[1,0,3,0]);
+  assert.deepEqual(plain(seg),[1,0,4,0]);
   assert.ok(Maps.validSegment(seg,points));
   assert.equal(Portal.snap(camera,points,[10000,10000]),null);
 });
@@ -95,7 +95,7 @@ function projectState(a) {
 }
 test('roundtrip projek v3 menyimpan JSON asli, peta dan pasangan portal tanpa gambar bitmap',()=>{
   const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
-  w.link({mapId:a.id,segment:[0,2,0,4]},{mapId:b.id,segment:[10,12,10,14]});
+  w.link({mapId:a.id,segment:[0,2,0,5]},{mapId:b.id,segment:[10,12,10,15]});
   const raw=Project.build(w,projectState(a),asset);
   const p=Project.parse(JSON.parse(JSON.stringify(raw)));
   assert.deepEqual(plain(p.world.snapshot()),plain(w.snapshot()));
@@ -122,11 +122,11 @@ test('migrasi projek sprite v2 hanya membawa peta dan portal resiprokal, tidak m
 
 test('edit pair atomik menjaga ID dan menolak overlap portal lain',()=>{
   const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10)),c=w.capture(box(20,20));
-  const p=w.link({mapId:a.id,segment:[6,1,6,3]},{mapId:b.id,segment:[10,11,10,13]});
-  const q=w.link({mapId:a.id,segment:[6,4,6,6]},{mapId:c.id,segment:[20,21,20,23]});
+  const p=w.link({mapId:a.id,segment:[6,0,6,3]},{mapId:b.id,segment:[10,11,10,14]});
+  const q=w.link({mapId:a.id,segment:[6,3,6,6]},{mapId:c.id,segment:[20,21,20,24]});
   const before=plain(w.snapshot());
   assert.throws(()=>w.updateLink(p.id,{mapId:a.id,segment:[6,2,6,5]},p.b),/bertumpuk/);
-  assert.throws(()=>w.updateLink(p.id,p.a,{mapId:c.id,segment:[20,22,20,24]}),/bertumpuk/);
+  assert.throws(()=>w.updateLink(p.id,p.a,{mapId:c.id,segment:[20,22,20,25]}),/bertumpuk/);
   assert.deepEqual(plain(w.snapshot()),before);
   const edited=w.updateLink(p.id,{mapId:a.id,segment:[0,2,0,5]},{mapId:c.id,segment:[26,21,26,24]});
   assert.equal(edited.id,p.id);assert.equal(w.allLinks().length,2);
@@ -134,33 +134,45 @@ test('edit pair atomik menjaga ID dan menolak overlap portal lain',()=>{
   assert.equal(w.allLinks()[1].id,q.id);
 });
 
-test('penempatan blok tervalidasi dan swap/pindah tersimpan tanpa mengubah map/portal',()=>{
+test('posisi grid bebas, overlap ditolak atomik dan data map/portal tetap identik',()=>{
   const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
-  const l=w.link({mapId:a.id,segment:[6,1,6,3]},{mapId:b.id,segment:[10,11,10,13]});
-  w.setGraphSlots([{mapId:a.id,u:0,v:0},{mapId:b.id,u:1,v:0}]);
+  w.link({mapId:a.id,segment:[6,1,6,4]},{mapId:b.id,segment:[10,11,10,14]});
+  w.setGraphPositions([{mapId:a.id,u:0,v:0},{mapId:b.id,u:0,v:0}]);
   const before=plain(w.snapshot());
-  assert.throws(()=>w.setGraphSlots([{mapId:a.id,u:0,v:0},{mapId:b.id,u:0,v:0}]),/bertumpuk/);
-  assert.throws(()=>w.setGraphSlots([{mapId:a.id,u:99,v:0}]),/tidak valid/);
+  assert.throws(()=>w.setGraphPositions([{mapId:a.id,u:10,v:10},{mapId:b.id,u:0,v:0}]),/bertumpuk/);
+  assert.throws(()=>w.setGraphPositions([{mapId:a.id,u:0.5,v:0}]),/tidak valid/);
+  assert.equal(w.moveGraphMap(a.id,10,10),false);
   assert.deepEqual(plain(w.snapshot()),before);
-  assert.equal(w.moveGraphSlot(a.id,1,0),true);
-  assert.deepEqual(plain(w.graphSlots()),[{mapId:a.id,u:1,v:0},{mapId:b.id,u:0,v:0}]);
-  assert.equal(w.moveGraphSlot(a.id,1,1),true);
-  assert.equal(w.moveGraphSlot(a.id,1,1),false);
+  assert.equal(w.moveGraphMap(a.id,-900,1520),true);
+  assert.equal(w.moveGraphMap(a.id,-900,1520),false);
   const saved=w.snapshot();assert.deepEqual(plain(saved.maps),before.maps);assert.deepEqual(plain(saved.links),before.links);
   const restored=Maps.createStore();restored.replace(saved);assert.deepEqual(plain(restored.snapshot()),plain(saved));
-  restored.remove(a.id);assert.equal(restored.graphSlots().length,1);assert.equal(restored.allLinks().length,0);
-  const bad={...saved,graphSlots:saved.graphSlots.map(s=>({...s,u:0,v:0}))};
+  restored.remove(a.id);assert.equal(restored.graphPositions().length,1);assert.equal(restored.allLinks().length,0);
+  const bad={...saved,graphPositions:[{mapId:a.id,u:10,v:10},{mapId:b.id,u:0,v:0}]};
   assert.throws(()=>w.replace(bad),/bertumpuk/);assert.deepEqual(plain(w.snapshot()),plain(saved));
 });
 
-test('proyek v3 membawa posisi blok dan proyek lama tetap dapat dibuka',()=>{
-  const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
-  w.setGraphSlots([{mapId:a.id,u:1,v:1},{mapId:b.id,u:0,v:1}]);
+test('proyek v3 migrasi slot lama ke offset integer dan roundtrip posisi bebas',()=>{
+  const w=Maps.createStore(),a=w.capture(box(0,0,5,5)),b=w.capture(box(10,10));
   const data=Project.build(w,{polygon:null,mapId:null},null);
+  delete data.graphPositions;
+  data.graphSlots=[{mapId:a.id,u:1,v:1},{mapId:b.id,u:0,v:1}];
   const parsed=Project.parse(plain(data));
-  assert.deepEqual(plain(parsed.world.graphSlots()),plain(w.graphSlots()));
-  const old=plain(data);delete old.graphSlots;
-  assert.deepEqual(plain(Project.parse(old).world.graphSlots()),[]);
+  assert.deepEqual(plain(parsed.world.graphPositions()),[{mapId:a.id,u:198,v:198},{mapId:b.id,u:51,v:187}]);
+  const updated=Project.build(parsed.world,{polygon:null,mapId:null},null);
+  assert.equal(Object.hasOwn(updated,'graphSlots'),false);
+  assert.deepEqual(plain(Project.parse(plain(updated)).world.graphPositions()),plain(parsed.world.graphPositions()));
+  delete data.graphSlots;
+  assert.deepEqual(plain(Project.parse(data).world.graphPositions()),[]);
+});
+
+test('portal baru minimal 3 petak dan portal lama tetap dapat dibaca tanpa mengubahnya',()=>{
+  const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
+  const p={id:'old',a:{mapId:a.id,segment:[6,2,6,4]},b:{mapId:b.id,segment:[10,12,10,14]}};
+  assert.throws(()=>w.link(p.a,p.b),/minimal 3/);
+  w.replace({...w.snapshot(),links:[p]});assert.deepEqual(plain(w.allLinks()),[p]);
+  assert.throws(()=>w.updateLink(p.id,{mapId:a.id,segment:[0,1,0,3]},p.b),/minimal 3/);
+  assert.deepEqual(plain(w.updateLink(p.id,p.a,p.b)),p);
 });
 
 test('ID kosong pada file lama dibuat deterministik, nama diubah tanpa merusak referensi',()=>{
@@ -170,16 +182,27 @@ test('ID kosong pada file lama dibuat deterministik, nama diubah tanpa merusak r
   const p=Project.parse(data),id=p.world.all()[0].id;
   assert.equal(id,Maps.idOf(box(0,0)));assert.equal(p.state.mapId,id);
   assert.equal(Project.parse(data).world.all()[0].id,id);
-  const w=p.world,l=w.link({mapId:id,segment:[6,2,6,4]},{mapId:'B',segment:[10,12,10,14]});
-  w.setGraphSlots([{mapId:id,u:0,v:0},{mapId:'B',u:1,v:0}]);
+  const w=p.world,l=w.link({mapId:id,segment:[6,2,6,5]},{mapId:'B',segment:[10,12,10,15]});
+  w.setGraphPositions([{mapId:id,u:0,v:0},{mapId:'B',u:1,v:0}]);
   const before=plain(w.snapshot());
   assert.throws(()=>w.rename(id,'a'.repeat(81)),/80 karakter/);
   w.rename(id,'  Desa  ');assert.equal(w.get(id).name,'Desa');assert.equal(w.get(id).id,id);
-  assert.deepEqual(plain(w.allLinks()),before.links);assert.deepEqual(plain(w.graphSlots()),before.graphSlots);
+  assert.deepEqual(plain(w.allLinks()),before.links);assert.deepEqual(plain(w.graphPositions()),before.graphPositions);
   const restored=Project.parse(plain(Project.build(w,p.state,null))).world;assert.equal(restored.get(id).name,'Desa');
   w.rename(id,'');assert.equal(w.get(id).name,undefined);
   assert.equal(w.allLinks()[0].id,l.id);
   const collision=Maps.createStore();
   collision.replace({maps:[{polygon:box(0,0)},{id,polygon:box(20,20)}],links:[]});
   assert.notEqual(collision.all()[0].id,id);assert.equal(collision.all()[1].id,id);
+});
+
+test('overlap footprint sama dengan referensi sel untuk offset positif dan negatif',()=>{
+  const a=[[0,0],[8,0],[8,2],[2,2],[2,8],[0,8]],b=[[0,0],[5,0],[5,6],[3,6],[3,2],[0,2]];
+  const ga=Polygon.interiorGrid(a),gb=Polygon.interiorGrid(b);
+  for(let u=-8;u<=9;u++)for(let v=-8;v<=9;v++){
+    let overlap=false;
+    for(let x=0;x<8;x++)for(let y=0;y<8;y++)if(ga.contains(x,y)&&gb.contains(x-u,y-v))overlap=true;
+    assert.equal(Maps.footprintsOverlap(a,0,0,b,u,v),overlap);
+    assert.equal(Maps.footprintsOverlap(b,u,v,a,0,0),overlap);
+  }
 });

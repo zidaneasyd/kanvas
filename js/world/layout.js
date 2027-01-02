@@ -93,6 +93,7 @@ const WorldLayout = (() => {
   }
   function routeUV(a,b,obstacles,previous=[],gutters=[]) {
     const [ax,ay]=a,[bx,by]=b,margin=1.5;
+    if(ax===bx&&ay===by)return [a,b];
     const near=obstacles.filter(m=>m.box.left<=Math.max(ax,bx)+12&&m.box.right>=Math.min(ax,bx)-12&&
       m.box.top<=Math.max(ay,by)+12&&m.box.bottom>=Math.min(ay,by)-12);
     const overall=bounds([a,b,...obstacles.flatMap(m=>[[m.box.left,m.box.top],[m.box.right,m.box.bottom]])]);
@@ -153,84 +154,95 @@ const WorldLayout = (() => {
     return path;
   }
 
-  // Equal square slots in grid coordinates. Capacity is the generator's
-  // maximum per axis, not the area of the current footprint.
-  function layout(maps,links,activeId=null,savedSlots=[]) {
-    const blockSize=Polygon.maxSize,pitch=blockSize+GUTTER;
-    const nodes=new Map(maps.map(m=>{
-      const b=bounds(m.polygon),origin=[(b.left+b.right)/2,(b.top+b.bottom)/2];
-      const points=m.polygon.map(p=>sub(p,origin));
-      return [m.id,{id:m.id,origin,points,neighbors:[],slot:null,pos:null}];
-    }));
+  // Each map has an independent integer translation in unrestricted U/V
+  // coordinates. Keep saved positions; place new maps near linked endpoints.
+  function layout(maps,links,activeId=null,savedPositions=[]) {
+    const nodes=new Map(maps.map(m=>[m.id,{id:m.id,points:m.polygon,box:bounds(m.polygon),offset:null,neighbors:[]}]));
     const valid=[];
     for(const link of links) {
       const a=nodes.get(link.a.mapId),b=nodes.get(link.b.mapId);
       if(!a||!b||a===b)continue;
-      const make=(n,e)=>({node:n,mid:sub(midpoint(e.segment),n.origin),
-        segment:[sub(e.segment.slice(0,2),n.origin),sub(e.segment.slice(2),n.origin)],
-        normal:outward({polygon:n.points},[...sub(e.segment.slice(0,2),n.origin),...sub(e.segment.slice(2),n.origin)])});
+      const make=(node,e)=>({node,mid:midpoint(e.segment),
+        segment:[e.segment.slice(0,2),e.segment.slice(2)],
+        normal:outward({polygon:node.points},e.segment)});
       const edge={id:link.id,a:make(a,link.a),b:make(b,link.b)};
       valid.push(edge);a.neighbors.push(edge);b.neighbors.push(edge);
     }
-    const boardSize=maps.length?Math.max(2,Math.ceil(Math.sqrt(maps.length+1)),
-      ...savedSlots.filter(s=>nodes.has(s.mapId)).map(s=>Math.max(s.u,s.v)+1)):0;
-    const blocks=[],occupied=new Map(),placed=[],pending=new Set(nodes.values());
-    for(let v=0;v<boardSize;v++)for(let u=0;u<boardSize;u++) {
-      const x=u*pitch,y=v*pitch;
-      blocks.push({u,v,mapId:null,points:[[x,y],[x+blockSize,y],[x+blockSize,y+blockSize],[x,y+blockSize]].map(project)});
-    }
-    const cellKey=(u,v)=>u+','+v;
-    const center=(u,v)=>[u*pitch+blockSize/2,v*pitch+blockSize/2];
-    function place(n,u,v) {
-      n.slot={mapId:n.id,u,v};n.pos=center(u,v);pending.delete(n);placed.push(n);
-      occupied.set(cellKey(u,v),n.id);blocks[v*boardSize+u].mapId=n.id;
-    }
-    // A saved manual arrangement always wins, including after link edits.
-    for(const s of savedSlots) {
-      const n=nodes.get(s.mapId);
-      if(n&&pending.has(n)&&Number.isInteger(s.u)&&Number.isInteger(s.v)&&s.u>=0&&s.v>=0&&s.u<boardSize&&s.v<boardSize&&!occupied.has(cellKey(s.u,s.v)))
-        place(n,s.u,s.v);
+    const placed=[],pending=new Set(nodes.values());
+    const canPlace=(n,p)=>WorldMaps.validPosition(...p)&&!placed.some(m=>
+      WorldMaps.footprintsOverlap(n.points,...p,m.points,...m.offset));
+    const place=(n,p)=>{n.offset=p;pending.delete(n);placed.push(n);};
+    for(const p of savedPositions) {
+      const n=nodes.get(p.mapId);
+      if(n&&pending.has(n)&&canPlace(n,[p.u,p.v]))place(n,[p.u,p.v]);
     }
     const partner=(edge,node)=>edge.a.node===node?[edge.a,edge.b]:[edge.b,edge.a];
-    const anchors=n=>n.neighbors.map(e=>partner(e,n)).filter(([,other])=>other.node.slot!==null);
-    const worldMid=e=>add(e.mid,e.node.pos);
+    const anchors=n=>n.neighbors.map(e=>partner(e,n)).filter(([,other])=>other.node.offset!==null);
+    const worldMid=e=>add(e.mid,e.node.offset);
     while(pending.size) {
       let next=null,count=-1;
       for(const n of pending) {
         const connected=anchors(n).length;
         if(connected>count||(connected===count&&n.id===activeId)||
-          (connected===count&&next?.id!==activeId&&n.neighbors.length>next.neighbors.length)) {
+          (connected===count&&next?.id!==activeId&&n.neighbors.length>next.neighbors.length)){
           next=n;count=connected;
         }
       }
-      const near=anchors(next);let best=null,bestScore=Infinity;
-      for(const cell of blocks) {
-        if(cell.mapId!==null)continue;
-        const p=center(cell.u,cell.v);
-        let score=0.01*(cell.u+cell.v)+0.001*cell.v;
-        // Prefer nearby cells for connected maps, with portal directions
-        // facing the actual destination. Keep non-connected defaults compact.
+      const near=anchors(next),b=next.box,candidates=[],seen=new Set();
+      const push=p=>{
+        p=p.map(Math.round);const key=p.join(',');
+        if(!seen.has(key)){seen.add(key);candidates.push(p);}
+      };
+      // Try direct facing portals first, then the edges of already placed
+      // silhouettes. The final outer placements guarantee free space.
+      for(const [local,remote] of near) {
+        const anchor=worldMid(remote),base=sub(anchor,local.mid);
+        for(const gap of [GUTTER,16,32,64,128,256]){
+          push(add(base,mul(remote.normal,gap)));
+          push(sub(base,mul(local.normal,gap)));
+        }
+      }
+      const center=[(b.left+b.right)/2,(b.top+b.bottom)/2];
+      for(const m of placed) {
+        const r=m.box,[u,v]=m.offset;
+        const x=(r.left+r.right)/2+u-center[0],y=(r.top+r.bottom)/2+v-center[1];
+        push([r.right+u+GUTTER-b.left,y]);push([r.left+u-GUTTER-b.right,y]);
+        push([x,r.bottom+v+GUTTER-b.top]);push([x,r.top+v-GUTTER-b.bottom]);
+      }
+      if(placed.length) {
+        const right=Math.max(...placed.map(m=>m.box.right+m.offset[0]));
+        const top=Math.min(...placed.map(m=>m.box.top+m.offset[1]));
+        const left=Math.min(...placed.map(m=>m.box.left+m.offset[0]));
+        const bottom=Math.max(...placed.map(m=>m.box.bottom+m.offset[1]));
+        push([right+GUTTER-b.left,top-b.top]);push([left-b.left,bottom+GUTTER-b.top]);
+        push([left-GUTTER-b.right,top-b.top]);push([left-b.left,top-GUTTER-b.bottom]);
+      } else push([-b.left,-b.top]);
+      let best=null,bestScore=Infinity;
+      for(const p of candidates) {
+        if(!canPlace(next,p))continue;
+        let score=0.01*Math.hypot(...add(center,p));
         for(const [local,remote] of near) {
-          const a=add(local.mid,p),z=worldMid(remote),delta=sub(a,z);
-          score+=manhattan(a,z)+Math.min(Math.abs(delta[0]),Math.abs(delta[1]))*0.5;
+          const delta=sub(add(local.mid,p),worldMid(remote));
+          score+=Math.hypot(...project(delta))+Math.min(Math.abs(delta[0]),Math.abs(delta[1]))*0.5;
           score+=Math.max(0,-dot(delta,remote.normal))*1.5+Math.max(0,dot(delta,local.normal))*1.5;
         }
-        if(score<bestScore){bestScore=score;best=cell;}
+        if(score<bestScore){bestScore=score;best=p;}
       }
-      place(next,best.u,best.v);
+      if(!best)throw new Error('Tidak ada posisi peta valid di bidang dunia.');
+      place(next,best);
     }
-    const result=placed.map(n=>({id:n.id,slot:{u:n.slot.u,v:n.slot.v},offset:sub(n.pos,n.origin),points:n.points.map(p=>project(add(p,n.pos)))}));
-    const connections=valid.map(e=>({id:e.id,a:{mapId:e.a.node.id,point:project(worldMid(e.a)),segment:e.a.segment.map(p=>project(add(p,e.a.node.pos)))},
-      b:{mapId:e.b.node.id,point:project(worldMid(e.b)),segment:e.b.segment.map(p=>project(add(p,e.b.node.pos)))}}));
-    const obstacles=placed.map(n=>{const points=n.points.map(p=>add(p,n.pos));return {id:n.id,points,box:bounds(points)};});
-    const routed=[],gutters=Array.from({length:Math.max(0,boardSize-1)},(_,i)=>(i+1)*pitch-GUTTER/2);
+    const result=placed.map(n=>({id:n.id,offset:n.offset,points:n.points.map(p=>project(add(p,n.offset)))}));
+    const endpoint=e=>({mapId:e.node.id,point:project(worldMid(e)),segment:e.segment.map(p=>project(add(p,e.node.offset)))});
+    const connections=valid.map(e=>({id:e.id,a:endpoint(e.a),b:endpoint(e.b)}));
+    const obstacles=placed.map(n=>{const points=n.points.map(p=>add(p,n.offset));return {id:n.id,points,box:bounds(points)};});
+    const routed=[];
     for(let i=0;i<connections.length;i++) {
       const edge=valid[i],link=connections[i];
-      const path=routeUV(worldMid(edge.a),worldMid(edge.b),obstacles,routed,gutters);
+      const path=routeUV(worldMid(edge.a),worldMid(edge.b),obstacles,routed);
       routed.push(path);link.path=path.map(project);
     }
-    const allPoints=blocks.flatMap(b=>b.points).concat(connections.flatMap(l=>l.path));
-    return {maps:result,links:connections,blocks,slots:placed.map(n=>n.slot),boardSize,blockSize,gutter:GUTTER,pitch,
+    const allPoints=result.flatMap(m=>m.points).concat(connections.flatMap(l=>l.path));
+    return {maps:result,links:connections,positions:placed.map(n=>({mapId:n.id,u:n.offset[0],v:n.offset[1]})),
       bounds:allPoints.length?bounds(allPoints):null};
   }
   return {layout,project,unproject,contains,crosses,route};

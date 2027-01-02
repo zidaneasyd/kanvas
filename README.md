@@ -109,7 +109,7 @@ Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON 
 | Ikon peta | Daftar map tersimpan tanpa panel per baris atau border; ikon pensil untuk rename, ikon tong sampah untuk menghapus setelah persetujuan. Pilih map untuk membuka dan auto-cut. |
 | Tahan X | Sprint 6× sambil menggunakan WASD/panah; kembali normal ketika dilepas. |
 | Shift + M / ikon simpan map | Simpan map aktif tanpa mengubah tampilannya. |
-| Alt + M | Editor sambungan spasial (modal 95% layar) dengan ikon tanpa border atau latar terpisah. Klik map hanya memilih; ikon pensil membuka rename. Klik tepi, atur lebar, pilih map/ruas tujuan, lalu ikon centang. Klik garis atau penanda portal untuk menampilkan ikon edit/hapus. Setiap map menempati blok isometrik 128×128 dengan celah 8 petak; seret blok untuk pindah/tukar, tombol tengah untuk pan, roda mouse untuk zoom. Sambungan menghubungkan titik tengah dan dapat berbelok mengikuti sumbu U/V. Nama, ID, sambungan dan slot tersimpan; zoom/pan tidak berubah saat edit. |
+| Alt + M | Editor sambungan spasial (modal 95% layar) dengan ikon tanpa border atau latar terpisah. Klik map hanya memilih; ikon pensil membuka rename. Klik tepi, atur lebar, pilih map/ruas tujuan, lalu ikon centang. Klik garis atau penanda portal untuk menampilkan ikon edit/hapus. World Map memakai grid isometrik tak terbatas dan skala seragam berdasarkan ukuran map asli. Seret kontur dengan klik kiri untuk pindah per petak U/V; penempatan yang menumpuk ditolak, sedangkan tepi bersentuhan diperbolehkan. Tombol tengah untuk pan, roda mouse untuk zoom. Portal baru minimal 3 petak; garis menghubungkan titik tengah dan dapat berbelok mengikuti sumbu U/V. Nama, ID, sambungan dan posisi tersimpan; zoom/pan tidak berubah saat edit atau drag. |
 | P / ikon portal | Pilih ruas di kontur lalu hubungkan ke ruas di map lain. |
 | G / ikon Ghost | Karakter transparan, melewati batas map; matikan untuk kembali ke posisi valid terdekat. |
 | Shift + P | Git pull branch aktif (saat server lokal menyediakan ikon GitHub). |
@@ -178,7 +178,7 @@ Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketik
 | `js/world/session.js` | Snapshot sesi tab tanpa gambar bitmap. |
 | `js/world/project.js` | Validasi, ekspor/impor, dan migrasi format lama; menyimpan paket karakter asli. |
 | `js/world/ui.js` | Daftar peta dan dialog shortcut/proyek. |
-| `js/world/layout.js` | Grid blok isometrik berukuran maksimum generator, penempatan slot, rute portal pada sumbu U/V. |
+| `js/world/layout.js` | Penempatan peta ukuran asli di bidang U/V bebas, rute portal langsung atau berbelok. |
 | `js/world/graph.js` | Modal graf mandiri, pan/zoom dan editor portal. |
 | `js/world/graph-editor.js` | Snap kontur, pilihan ruas bebas, ukuran portal dan koordinat grid asli. |
 | `js/main.js` | Integrasi modul, kamera, ukuran kanvas, dan lifecycle dunia. |
@@ -186,3 +186,7 @@ Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketik
 ## Pengujian
 
 Dari folder proyek, jalankan `node --test` dengan Node.js 20 atau lebih baru. Tes menggunakan simulasi Canvas dan DOM serta generator acak dengan nilai awal tetap untuk pengujian geometri.
+
+### World Map: posisi bebas
+
+Proyek v3 menyimpan posisi tampilan masing-masing map sebagai `graphPositions: [{mapId, u, v}]` (offset petak bulat relatif terhadap kontur asli). Slot lama `graphSlots` dimigrasikan menggunakan pitch 136 petak dan pembulatan ke grid terdekat; kontur dan portal gameplay tidak berubah. Peta yang belum mempunyai posisi ditempatkan otomatis dengan jarak awal 8 petak jika memungkinkan. Portal lama dengan lebar kurang dari 3 tetap dibaca; ruas baru atau ruas yang dipindah harus minimal 3 petak.

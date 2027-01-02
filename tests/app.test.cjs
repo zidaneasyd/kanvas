@@ -492,7 +492,7 @@ test('dropdown ukuran, custom dan plus membuat map langsung Cut sambil menjaga w
   const next=storage.snapshot();
   assert.equal(next.state.cropped,true);assert.equal(next.state.mapId,null);
   assert.notDeepEqual(next.state.polygon,before.state.polygon);
-  for(const key of ['maps','links','character','graphSlots'])assert.deepEqual(next[key],before[key]);
+  for(const key of ['maps','links','character','graphPositions'])assert.deepEqual(next[key],before[key]);
   for(const key of ['following','ghost','showFootprint','animating'])assert.equal(next.state[key],false,key);
   assert.equal(next.state.player.elevation,undefined);assert.equal(next.state.jumpMode,undefined);
   assert.equal(next.state.camera.preferredZoom,2);assert.equal(next.state.minimapVisible,false);
@@ -543,10 +543,10 @@ function graphClick(a,[clientX,clientY]) {
   a.elements.graphCanvas.listeners.pointerdown(p);a.elements.graphCanvas.listeners.pointerup(p);
 }
 function graphMap(a,storage,id) {
-  const frame=a.graphFrames.at(-1),s=storage.snapshot().graphSlots.find(s=>s.mapId===id);
-  const n=Math.sqrt(frame.blocks.length),points=frame.blocks[s.v*n+s.u].points;
+  const frame=a.graphFrames.at(-1),index=storage.snapshot().graphPositions.findIndex(s=>s.mapId===id);
+  const points=frame.fills[index].points;
   const center=points.reduce(([x,y],[u,v])=>[x+u/points.length,y+v/points.length],[0,0]);
-  graphClick(a,center.map((v,i)=>v*.35+points[0][i]*.65));
+  graphClick(a,center);
 }
 function graphLink(a) {
   const wire=a.graphFrames.at(-1).strokes.find(s=>s.style==='#579de3b3'||(s.style==='#fbbf72'&&s.width===2.5));
@@ -845,8 +845,8 @@ test('editor portal pilih dua ruas, berpindah peta, dan hapus pasangan melalui k
   e.portalConfirm.onclick();
   const p=storage.snapshot();
   assert.equal(p.links.length,1);
-  assert.deepEqual(p.links[0].a,{mapId:'A',segment:[6,2,6,4]});
-  assert.deepEqual(p.links[0].b,{mapId:'B',segment:[10,12,10,14]});
+  assert.deepEqual(p.links[0].a,{mapId:'A',segment:[6,2,6,5]});
+  assert.deepEqual(p.links[0].b,{mapId:'B',segment:[10,12,10,15]});
   assert.equal(e.portalTool['aria-pressed'],'false');
   tick(20);
   assert.equal(miniFrames.at(-1).portals.length,6);
@@ -1391,14 +1391,16 @@ test('editor graf dapat mengganti map tujuan tanpa memindahkan karakter',()=>{
   assert.equal(updated.state.mapId,'A');assert.equal(e.graphDialog.open,true);
 });
 
-test('drag blok Alt+M: swap, pindah ke kosong, pan tengah, simpan sesi dan pertahankan gameplay',()=>{
+test('drag Alt+M: snap integer, tolak overlap, pan tengah, simpan sesi dan pertahankan gameplay',()=>{
   const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
   const storage=memoryStorage(fixture({links:[link]})),a=loadApp(900,600,storage);a.tick(1);
   const {elements:e,events,graphFrames}=a,before=storage.snapshot().state;
-  press(events,'m',{altKey:true});assert.ok(graphFrames.at(-1).blocks.every(b=>b.style==='#71859a16'));
-  const initial=storage.snapshot().graphSlots;
+  press(events,'m',{altKey:true});assert.equal(graphFrames.at(-1).blocks.length,0);
+  assert.ok(graphFrames.at(-1).strokes.some(s=>s.style==='#929ca31a'));
+  const initial=storage.snapshot().graphPositions;
   assert.equal(initial.length,2);
   const center=points=>points.reduce(([x,y],[u,v])=>[x+u/points.length,y+v/points.length],[0,0]);
+  const poly=id=>graphFrames.at(-1).fills[initial.findIndex(p=>p.mapId===id)].points;
   function drag(from,to,button=0,cancel=false){
     const p={button,pointerId:1,clientX:from[0],clientY:from[1],preventDefault(){}};
     e.graphCanvas.listeners.pointerdown(p);
@@ -1406,27 +1408,23 @@ test('drag blok Alt+M: swap, pindah ke kosong, pan tengah, simpan sesi dan perta
     e.graphCanvas.listeners.pointermove(q);
     e.graphCanvas.listeners[cancel?'pointercancel':'pointerup'](q);
   }
-  const getBlock=s=>graphFrames.at(-1).blocks[s.v*2+s.u];
-  const as=initial.find(s=>s.mapId==='A'),bs=initial.find(s=>s.mapId==='B');
-  const baseWire=graphFrames.at(-1).strokes.find(s=>s.style==='#579de3b3').points;
-  drag(center(getBlock(as).points),center(getBlock(bs).points));
-  const swapped=storage.snapshot();
-  assert.deepEqual(swapped.graphSlots,[{mapId:'A',u:bs.u,v:bs.v},{mapId:'B',u:as.u,v:as.v}]);
+  const as=initial.find(s=>s.mapId==='A'),baseWire=graphFrames.at(-1).strokes.find(s=>s.style==='#579de3b3').points;
+  const start=center(poly('A')),other=center(poly('B'));
+  drag(start,other);assert.deepEqual(storage.snapshot().graphPositions,initial);
+  assert.match(e.graphHint.textContent,/bertumpuk/);
+  const pts=poly('A'),scale=(pts[1][0]-pts[0][0])/6;
+  const target=[start[0]+(-17.3-8.1)*scale,start[1]+(-17.3+8.1)*scale/2];
+  drag(start,target,0,true);assert.deepEqual(storage.snapshot().graphPositions,initial);
+  drag(start,target);
+  const moved=storage.snapshot().graphPositions;
+  assert.deepEqual(moved.find(s=>s.mapId==='A'),{mapId:'A',u:as.u-17,v:as.v+8});
+  assert.deepEqual(moved.find(s=>s.mapId==='B'),initial.find(s=>s.mapId==='B'));
   assert.notDeepEqual(graphFrames.at(-1).strokes.find(s=>s.style==='#579de3b3').points,baseWire);
-  assert.deepEqual(swapped.links,[link]);assert.deepEqual(swapped.state,before);
-  const empty=graphFrames.at(-1).blocks.findIndex((b,i)=>!swapped.graphSlots.some(s=>s.u===i%2&&s.v===Math.floor(i/2)));
-  const emptyCell={u:empty%2,v:Math.floor(empty/2)};
-  drag(center(getBlock(bs).points),center(getBlock(emptyCell).points),0,true);
-  assert.deepEqual(storage.snapshot().graphSlots,swapped.graphSlots);
-  drag(center(getBlock(bs).points),center(getBlock(emptyCell).points));
-  const moved=storage.snapshot().graphSlots;
-  assert.deepEqual(moved.find(s=>s.mapId==='A'),{mapId:'A',...emptyCell});
-  const p=center(getBlock(emptyCell).points);
-  drag(p,[p[0]+30,p[1]+20],1);
-  assert.deepEqual(storage.snapshot().graphSlots,moved);
+  assert.deepEqual(storage.snapshot().links,[link]);assert.deepEqual(storage.snapshot().state,before);
+  drag([120,120],[150,140],1);assert.deepEqual(storage.snapshot().graphPositions,moved);
   e.graphClose.onclick();events.pagehide();
   const restored=loadApp(900,600,storage);restored.tick(1);press(restored.events,'m',{altKey:true});
-  assert.deepEqual(storage.snapshot().graphSlots,moved);
+  assert.deepEqual(storage.snapshot().graphPositions,moved);
   assert.deepEqual(storage.snapshot().links,[link]);assert.equal(storage.snapshot().state.mapId,'A');
 });
 
@@ -1441,7 +1439,7 @@ test('nama map di Alt+M dan daftar tersimpan, ID/portal/slot tetap sama',()=>{
   e.graphName.value='Desa Timur';e.graphRenameSave.onclick();
   const renamed=storage.snapshot();
   assert.equal(renamed.maps.find(m=>m.id==='A').name,'Desa Timur');
-  assert.deepEqual(renamed.graphSlots,before.graphSlots);assert.deepEqual(renamed.links,before.links);
+  assert.deepEqual(renamed.graphPositions,before.graphPositions);assert.deepEqual(renamed.links,before.links);
   assert.deepEqual(renamed.state,before.state);
   assert.ok(graphFrames.at(-1).labels.some(l=>l.text==='A'));
   assert.ok(graphFrames.at(-1).labels.some(l=>l.text==='Desa Timur'));

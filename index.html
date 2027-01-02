@@ -173,14 +173,14 @@
           <button id="graphEditLink" title="Edit portal" aria-label="Edit portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l4 4M4 20l4-1 12-12-4-4L4 15z"/></svg></button><button id="graphDeleteLink" title="Hapus portal" aria-label="Hapus portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6M14 10v6"/></svg></button><button id="graphDeselectLink" title="Batal pilihan" aria-label="Batal pilihan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <div id="graphEditActions" hidden>
-          <label for="graphWidth">Lebar</label><input id="graphWidth" type="number" min="1" max="128" step="1" value="2" aria-label="Lebar portal dalam petak">
+          <label for="graphWidth">Lebar</label><input id="graphWidth" type="number" min="3" max="128" step="1" value="3" aria-label="Lebar portal dalam petak">
           <button id="graphConnect" title="Sambungkan" aria-label="Sambungkan" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></button><button id="graphCancel" title="Batal portal" aria-label="Batal portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <button id="graphZoomOut" title="Perkecil" aria-label="Perkecil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="graphZoomIn" title="Perbesar" aria-label="Perbesar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
         <button id="graphFit" title="Tampilkan semua" aria-label="Tampilkan semua"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button><button id="graphClose" title="Tutup" aria-label="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
     </header>
-    <canvas id="graphCanvas" aria-label="Peta dunia. Seret blok untuk menukar, klik tepi untuk portal, klik garis untuk edit"></canvas>
+    <canvas id="graphCanvas" aria-label="Peta dunia tak terbatas. Seret peta untuk memindahkan per petak, klik tepi untuk portal, klik garis untuk edit"></canvas>
     <p id="graphHint" role="status"></p>
   </section>
 </dialog>

@@ -83,7 +83,7 @@ function createPortalEditor({canvas,camera,renderer,getPolygon,getMapId,ensureMa
   function update() {
     hint.hidden=!active;
     confirm.hidden=!selected;
-    confirm.disabled=!!selected&&WorldMaps.length(selected.segment)<1;
+    confirm.disabled=!!selected&&WorldMaps.length(selected.segment)<WorldMaps.minPortalWidth;
     button.setAttribute('aria-pressed',String(active));
     label.textContent=selected?'Ruas '+WorldMaps.length(selected.segment)+' petak · geser kedua titik':
       source?'Pilih garis keluar pada peta tujuan.':'Pilih garis tepi peta untuk portal.';
@@ -121,7 +121,7 @@ function createPortalEditor({canvas,camera,renderer,getPolygon,getMapId,ensureMa
       }
     }
     const snap=WorldPortal.snap(camera,getPolygon(),p);
-    if(snap) {
+    if(snap&&WorldMaps.length(snap.edge)>=WorldMaps.minPortalWidth) {
       selected={edge:snap.edge,segment:WorldMaps.segmentAt(snap.edge,snap.point)};
       update();
     }
@@ -154,7 +154,7 @@ function createPortalEditor({canvas,camera,renderer,getPolygon,getMapId,ensureMa
     const endpoint={mapId:map.id,segment:selected.segment.slice()};
     if(!WorldMaps.validSegment(endpoint.segment,map.polygon)||
         getStore().portals(map.id).some(p=>WorldMaps.overlap(p.segment,endpoint.segment))) {
-      notify('Ruas portal tidak valid atau bertumpuk.');return;
+      notify('Ruas portal minimal 3 petak dan tidak boleh bertumpuk.');return;
     }
     if(!source) {
       source=endpoint; selected=null; active=false;update();

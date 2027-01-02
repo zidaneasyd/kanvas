@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const env=vm.createContext({});
-for(const file of ['polygon.js','world/layout.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file),'utf8'),env);
+for(const file of ['polygon.js','world/maps.js','world/layout.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file),'utf8'),env);
 const layout=(maps,links,active,slots)=>JSON.parse(JSON.stringify(vm.runInContext('WorldLayout',env).layout(maps,links,active,slots)));
 const rect=(id,u,v,w=6,h=6)=>({id,polygon:[[u,v],[u+w,v],[u+w,v+h],[u,v+h]]});
 const link=(id,a,as,b,bs)=>({id,a:{mapId:a,segment:as},b:{mapId:b,segment:bs}});
@@ -31,23 +31,17 @@ function verify(maps,links,out) {
 
     }
   }
-  // All actual footprints remain within their equal-sized UV slot.
-  assert.equal(out.blocks.length,out.boardSize**2);
-  for(const m of out.maps) {
-    const b=out.blocks.find(b=>b.mapId===m.id);
-    assert.ok(b);assert.deepEqual(m.slot,{u:b.u,v:b.v});
-    for(const [x,y] of m.points) {
-      const u=y+x/2,v=y-x/2;
-      assert.ok(u>=b.u*out.pitch-1e-8&&u<=b.u*out.pitch+out.blockSize+1e-8);
-      assert.ok(v>=b.v*out.pitch-1e-8&&v<=b.v*out.pitch+out.blockSize+1e-8);
+  const store=vm.runInContext('WorldMaps',env);
+  for(const [i,m] of out.maps.entries()) {
+    assert.ok(m.offset.every(Number.isInteger));
+    const a=maps.find(n=>n.id===m.id);
+    for(const n of out.maps.slice(i+1)) {
+      const b=maps.find(q=>q.id===n.id);
+      assert.equal(store.footprintsOverlap(a.polygon,...m.offset,b.polygon,...n.offset),false);
     }
   }
-  // UV bounding boxes are disjoint (stronger than no footprint overlap).
-  const boxes=out.maps.map(m=>{
-    const p=maps.find(n=>n.id===m.id).polygon.map(p=>add(p,m.offset));
-    return [Math.min(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[0])),Math.max(...p.map(q=>q[1]))];
-  });
-  boxes.forEach((a,i)=>boxes.slice(i+1).forEach(b=>assert.ok(a[2]<=b[0]||b[2]<=a[0]||a[3]<=b[1]||b[3]<=a[1])));
+  assert.equal(Object.hasOwn(out,'blocks'),false);
+
 }
 test('portal berhadapan ditempatkan tepat segaris dengan jarak minimal',()=>{
   const maps=[rect('A',100,50),rect('B',-10,-20,12,6)];
@@ -71,7 +65,7 @@ test('cabang, loop, bentuk cekung dan komponen tanpa portal tetap utuh',()=>{
   assert.equal(JSON.stringify([maps,links]),before);
 });
 test('layout kosong dan banyak peta tanpa portal',()=>{
-  const empty=layout([],[]);assert.equal(empty.boardSize,0);assert.equal(empty.blocks.length,0);assert.equal(empty.bounds,null);
+  const empty=layout([],[]);assert.deepEqual(empty.positions,[]);assert.equal(empty.bounds,null);
   const maps=Array.from({length:200},(_,i)=>rect(String(i),i*20,0,4+i%8,5+i%9));
   verify(maps,[],layout(maps,[],'0'));
 });
@@ -89,17 +83,21 @@ test('rute siku-siku mengitari map yang menghalangi garis langsung',()=>{
   }
 });
 
-test('blok 128x128 + celah 8, layout mengikuti posisi tersimpan serta portal ikut berpindah',()=>{
+test('ukuran asli, posisi grid bebas dan portal ikut berpindah tanpa auto-fit',()=>{
   const maps=[rect('A',0,0,128,128),rect('B',200,300,128,128),rect('C',700,700,6,8)];
-  const links=[link('P','A',[128,48,128,50],'B',[200,348,200,350])];
-  const initial=layout(maps,links,'A');
-  assert.equal(initial.blockSize,128);assert.equal(initial.gutter,8);assert.equal(initial.pitch,136);
-  assert.equal(initial.boardSize,2);assert.equal(initial.blocks.length,4);verify(maps,links,initial);
-  const a=initial.slots.find(s=>s.mapId==='A'),b=initial.slots.find(s=>s.mapId==='B');
-  const swapped=initial.slots.map(s=>s.mapId==='A'?{mapId:'A',u:b.u,v:b.v}:s.mapId==='B'?{mapId:'B',u:a.u,v:a.v}:s);
-  const updated=layout(maps,links,'C',swapped);verify(maps,links,updated);
-  assert.deepEqual(updated.slots,swapped);assert.notDeepEqual(initial.links[0].a.point,updated.links[0].a.point);
-  assert.deepEqual(updated,layout(maps,links,'C',swapped));
+  const links=[link('P','A',[128,48,128,51],'B',[200,348,200,351])];
+  const initial=layout(maps,links,'A');verify(maps,links,initial);
+  const moved=initial.positions.map(p=>p.mapId==='A'?{...p,u:-800,v:1001}:p);
+  const updated=layout(maps,links,'C',moved);verify(maps,links,updated);
+  assert.deepEqual(updated.positions,moved);assert.notDeepEqual(initial.links[0].a.point,updated.links[0].a.point);
+  assert.deepEqual(updated,layout(maps,links,'C',moved));
+});
+
+test('kontur cekung dapat mengisi ruang kosong bounding box tanpa overlap',()=>{
+  const maps=[{id:'L',polygon:[[0,0],[8,0],[8,2],[2,2],[2,8],[0,8]]},rect('B',0,0,4,4)];
+  const positions=[{mapId:'L',u:0,v:0},{mapId:'B',u:2,v:2}];
+  const out=layout(maps,[],'L',positions);verify(maps,[],out);
+  assert.deepEqual(out.positions,positions);
 });
 
 test('sambungan bebas sudut langsung titik tengah ke titik tengah, belok hanya ketika terhalang',()=>{
@@ -116,10 +114,10 @@ test('sambungan bebas sudut langsung titik tengah ke titik tengah, belok hanya k
   }
 });
 
-test('portal pada blok berbeda dengan titik tengah tidak segaris tetap tersambung langsung',()=>{
+test('portal pada peta berbeda dengan titik tengah tidak segaris tetap tersambung langsung',()=>{
   const maps=[rect('A',0,0,10,10),rect('B',20,20,10,10)];
   const links=[link('p','A',[10,1,10,3],'B',[20,26,20,28])];
-  const out=layout(maps,links,'A',[{mapId:'A',u:0,v:0},{mapId:'B',u:1,v:0}]);
+  const out=layout(maps,links,'A',[{mapId:'A',u:0,v:0},{mapId:'B',u:10,v:-20}]);
   verify(maps,links,out);
   const w=out.links[0];assert.equal(w.path.length,2);
   assert.notEqual(Math.abs(w.b.point[0]-w.a.point[0]),2*Math.abs(w.b.point[1]-w.a.point[1]));
