@@ -119,6 +119,7 @@ RELOAD = """
   const button = document.getElementById('gitPull');
   const stopButton = document.getElementById('serverStop');
   const status = document.getElementById('gitPullStatus');
+  const overlay = document.getElementById('gitPullOverlay');
   let pulling = false, stopping = false, stopped = false, reloadPaused = false, hideTimer;
   function show(message, persistent = false) {
     if (!status) return;
@@ -126,6 +127,13 @@ RELOAD = """
     status.textContent = message;
     status.hidden = false;
     if (!persistent) hideTimer = setTimeout(() => { status.hidden = true; }, 6500);
+  }
+  function loading(active, complete = false, label = 'Memperbarui Kanvas') {
+    if (!overlay) return;
+    overlay.hidden = !active;
+    overlay.setAttribute('data-complete', String(complete));
+    overlay.setAttribute('aria-label', label);
+    if (active && status) status.hidden = true;
   }
   async function waitForRestart(attempt = 0) {
     try {
@@ -139,6 +147,7 @@ RELOAD = """
       setTimeout(() => waitForRestart(attempt + 1), 500);
       return;
     }
+    loading(false);
     show('Server belum kembali. Periksa log atau jalankan Mulai.pyw jika diperlukan.', true);
     pulling = false;
     reloadPaused = false;
@@ -155,6 +164,7 @@ RELOAD = """
       if (stopButton) stopButton.disabled = true;
       button.setAttribute('aria-busy', 'true');
       show('Pull branch aktif…', true);
+      loading(true);
       try {
         const response = await fetch('/__git_pull', {
           method: 'POST', headers: {'X-Kanvas-Pull-Token': pullToken},
@@ -165,12 +175,14 @@ RELOAD = """
         if (result.updated) reloadPaused = Boolean(result.restartBlocked);
         show(result.message, Boolean(result.restart || result.restartBlocked));
         if (result.restart) {
+          loading(true, false, 'Menunggu server memulai ulang');
           // Selama proses lama menghentikan listener, versi mengembalikan 503.
           // Tunggu instance baru sebelum reload agar sesi tab tetap utuh.
           setTimeout(waitForRestart, 500);
           return;
         }
         if (result.updated && !result.restartBlocked) {
+          loading(true, true, 'Pembaruan selesai, memuat ulang');
           // pagehide menyimpan sesi proyek sebelum reload, seperti auto-reload biasa.
           setTimeout(() => location.reload(), 500);
           return;
@@ -178,6 +190,7 @@ RELOAD = """
       } catch (error) {
         show(error.message || 'Server lokal tidak dapat dihubungi.');
       }
+      loading(false);
       pulling = false;
       button.disabled = false;
       if (stopButton) stopButton.disabled = false;

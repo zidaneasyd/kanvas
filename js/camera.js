@@ -36,10 +36,10 @@ function createCamera(canvas, onChange) {
     refresh(true);
   }
 
-  function track({u, v, heightPx=0}) {
+  function track({u, v, followHeightPx=0}) {
     if (!manualView) return;
     centerOn(u, v);
-    oy += heightPx*zoom;
+    oy += followHeightPx*zoom;
     if (pointer) refresh();
   }
 

@@ -101,11 +101,11 @@
   }
   function updateJumpControl() {
     jump.setAttribute('aria-pressed',String(player.jumpMode));
-    jump.title=player.jumpMode?'Mode Jump aktif · Spasi untuk melompat':'Aktifkan mode Jump (Spasi)';
+    jump.title=player.jumpMode?'Mode Jump aktif · J untuk terbang':'Aktifkan mode Jump (J)';
   }
   jump.onclick=()=>{
     if(!player.ready)return;
-    player.setJumpMode(!player.jumpMode);updateJumpControl();changed();
+    player.setJumpMode(!player.jumpMode,performance.now());updateJumpControl();changed();
   };
   function setFootprint(active) {
     showFootprint=Boolean(active);
@@ -354,8 +354,8 @@
   // Jalur portal tetap bekerja dengan collision aktif maupun Ghost.
   renderer.setPoseListener((pose,time)=>{
     const prior=previousPose;
-    previousPose={u:pose.u,v:pose.v};
-    if(pose.running)changed();
+    previousPose={u:pose.u,v:pose.v,elevation:pose.elevation};
+    if(pose.running||prior&&(prior.elevation!==pose.elevation||prior.u!==pose.u||prior.v!==pose.v))changed();
     if(portalTransition||portalEditor.active||worldUI.blocked||time<cooldown||!activeMapId)return;
     for(const p of world.portals(activeMapId)) {
       if(!WorldPortal.touches(pose,p,renderer.contains,prior))continue;
@@ -374,6 +374,7 @@
         e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return;
     const key=e.key.toLowerCase();
     let action;
+    if(key==='j'&&!e.altKey) {e.preventDefault?.();jump.onclick();return;}
     if(key==='m'&&!e.altKey&&!e.shiftKey) {
       if(polygon){e.preventDefault?.();setMinimapShown(!minimapShown);}
       return; // Mengatur overlay tidak menghentikan gerakan karakter.

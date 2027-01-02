@@ -12,7 +12,7 @@ Untuk menghentikan server, klik ikon power di toolbar kanan atas, lalu konfirmas
 
 ### Git pull dari Kanvas
 
-Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.pyw` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
+Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.pyw` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Saat pull berjalan, halaman diburamkan dengan progress bar abu-abu di tengah. Bar tidak menampilkan persentase karena Git tidak mengirim data progres detail. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
 
 Pull ditolak jika ada perubahan staged/unstaged atau file untracked yang tidak diabaikan Git, HEAD detached, upstream belum diatur, atau branch divergen. Git harus tersedia di PATH dan autentikasi remote sudah siap (tanpa prompt interaktif dari server). Tidak ada push, checkout, reset, stash, force pull, atau pilihan perintah lain melalui UI. Operasi itu tetap dilakukan lewat terminal. Endpoint pull hanya menerima request POST dari origin server lokal dengan token sesi server, dan hanya satu pull dapat berjalan sekaligus.
 
@@ -22,10 +22,11 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 
 ### Eksperimen elevasi (branch `elevasion`)
 
-- Mode Jump nonaktif: tekan **Spasi** untuk menaikkan karakter satu level (8 piksel pada zoom 100%). Tahan Spasi tidak mengulang kenaikan.
-- Ikon **Jump** di kiri bawah mengubah fungsi Spasi. Saat aktif, karakter dari ground melompat hingga 16 piksel dengan gravitasi dan mendarat setelah 600 ms; jika sudah terangkat lewat inspeksi, Spasi membuatnya jatuh ke ground. Tidak ada double jump.
-- Kamera follow mengunci kaki yang terangkat di tengah layar; collision, minimap karakter, dan posisi U/V tetap di bidang dasar. Garis biru vertikal 1 px hanya muncul bersama overlay collision (**H**).
-- Level inspeksi dipertahankan selama berjalan, sprint, perpindahan portal, serta pemulihan sesi/proyek. Mode Jump disimpan; lompatan aktif kembali ke ground saat reload. Membuka map secara manual mereset ketinggian, dan proyek lama tetap kompatibel.
+- Mode Jump nonaktif (default): tekan Spasi untuk naik 8 piksel pada zoom 100%; tahan Spasi untuk terus naik satu level setiap 160 ms. Lepaskan untuk tetap melayang pada level terakhir.
+- Terbang menembus batas map dan mengabaikan portal ground, tanpa mengaktifkan Ghost atau membuat sprite transparan. Posisi U/V masih diproyeksikan pada grid dasar.
+- Ikon Jump atau tombol **J** menukar mode; mengaktifkan Jump membatalkan kenaikan level dan menurunkan karakter dengan gravitasi. Jika mendarat di luar kontur, karakter kembali ke petak valid terdekat kecuali Ghost masih aktif. Dari ground, Spasi melompat hingga 16 piksel dan kembali setelah 600 ms; tidak ada double jump.
+- Kamera follow mengikuti elevasi tetap dan penurunan dari terbang, tetapi tidak ikut naik-turun saat lompatan biasa. Garis biru 1 px hanya muncul bersama overlay collision (**H**).
+- Level terbang dan mode Jump disimpan untuk pemulihan sesi/proyek; lompatan aktif kembali ke ground saat reload. Membuka map secara manual mereset ketinggian.
 
 
 1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.

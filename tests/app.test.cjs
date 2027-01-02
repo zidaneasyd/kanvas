@@ -511,13 +511,13 @@ test('Spasi menaikkan elevasi 8 px, kamera follow tetap di kaki, dan garis hanya
   assert.deepEqual(one[0][2],base[0][2].map(([x,y])=>[x,y+8]));
   assert.deepEqual(one.at(-1),['#2684ff',1,[center,[center[0],center[1]+8]],null]);
   assert.equal(one.at(-2)[2][0][1],center[1]+8);
-  press(a.events,' ',{repeat:true});assert.equal(a.pending(),false);
+  press(a.events,' ',{repeat:true});assert.equal(a.pending(),true);
   a.events.keyup({key:' ',preventDefault(){}});
   press(a.events,' ');
   const two=a.tick(3);
   assert.deepEqual(a.sprites[0].center,center);
   assert.deepEqual(two.at(-1),['#2684ff',1,[center,[center[0],center[1]+16]],null]);
-  e.footprint.onclick();
+  a.events.keyup({key:' ',preventDefault(){}});e.footprint.onclick();
   const hidden=a.tick(4);
   assert.equal(hidden.some(s=>s[0]==='#2684ff'||s[0]==='#65e6a3'),false);
   assert.deepEqual(a.sprites[0].center,center);
@@ -549,28 +549,56 @@ test('elevasi berskala dengan zoom, bergerak mengikuti grid, diblokir modal dan 
   assert.equal(lines.filter(s=>s[0]==='#2684ff').length,0);
 });
 
-test('elevasi karakter dipertahankan saat melewati portal, tanpa menaikkan collision',()=>{
+test('terbang menembus batas dan portal tanpa Ghost, lalu J mendarat pada petak valid',()=>{
   const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
   const storage=memoryStorage(fixture({links:[link],following:true,player:{u:5.4,v:3,facing:{x:1,y:1},elevation:3}}));
-  const a=loadApp(900,600,storage);
-  a.tick(1);press(a.events,'s');press(a.events,'d');a.tick(101);
-  assert.ok(a.hasTimer(240));a.tick(341);a.fireTimer(240);
-  assert.equal(storage.snapshot().state.mapId,'B');
-  assert.equal(storage.snapshot().state.player.elevation,3);
-  const lines=a.tick(357);
-  assert.equal(lines.at(-1)[2][1][1]-lines.at(-1)[2][0][1],24);
-  assert.deepEqual(a.sprites[0].center,[450,300]);
-  assert.deepEqual(lines.at(-1)[2][1],[450,324]);
+  const a=loadApp(900,600,storage),e=a.elements;
+  a.tick(1);press(a.events,'s');press(a.events,'d');a.tick(101);a.tick(201);
+  a.events.keyup({key:'s',preventDefault(){}});a.events.keyup({key:'d',preventDefault(){}});a.events.pagehide();
+  const outside=storage.snapshot();
+  assert.equal(outside.state.mapId,'A');assert.ok(outside.state.player.u>6);
+  assert.equal(outside.state.player.elevation,3);assert.equal(outside.state.ghost,false);
+  assert.equal(a.sprites[0].alpha,1);assert.equal(a.hasTimer(240),false);
+  const restored=loadApp(900,600,storage);restored.tick(1);
+  restored.events.pagehide();assert.equal(storage.snapshot().state.player.u,outside.state.player.u);
+  restored.elements.ghostBtn.onclick();restored.elements.ghostBtn.onclick();restored.tick(2);restored.events.pagehide();
+  assert.equal(storage.snapshot().state.player.u,outside.state.player.u);
+  press(restored.events,'j');assert.equal(restored.elements.jumpMode['aria-pressed'],'true');
+  restored.tick(402);restored.events.pagehide();
+  const ground=storage.snapshot().state;
+  assert.equal(ground.player.elevation,undefined);assert.ok(ground.player.u<6);
+  assert.equal(ground.mapId,'A');assert.equal(ground.ghost,false);assert.equal(restored.hasTimer(240),false);
 });
 
-test('Jump: lintasan parabola 16 piksel, 600 ms, kamera follow, tanpa double jump dan tanpa rAF setelah mendarat',()=>{
+test('tahan Spasi naik satu level setiap 160 ms, lepas berhenti, J membatalkan kenaikan',()=>{
+  const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage);
+  a.tick(1);press(a.events,' ');
+  const check=(time,height)=>{
+    const lines=a.tick(time),line=lines.find(s=>s[0]==='#2684ff');
+    assert.equal(line[2][1][1]-line[2][0][1],height);
+    assert.deepEqual(a.sprites[0].center,[450,300]);
+  };
+  check(2,8);press(a.events,' ',{repeat:true});check(161,16);check(321,24);
+  a.events.keyup({key:' ',preventDefault(){}});check(322,24);
+  assert.equal(a.pending(),false);a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,3);
+  press(a.events,' ');check(323,32);
+  press(a.events,'j');
+  a.tick(800);assert.equal(a.pending(),false);
+  a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,undefined);
+  assert.equal(storage.snapshot().state.jumpMode,true);assert.equal(a.elements.jumpMode['aria-pressed'],'true');
+  a.events.keyup({key:' ',preventDefault(){}});press(a.events,'j');assert.equal(a.elements.jumpMode['aria-pressed'],'false');
+});
+
+test('Jump: lintasan parabola 16 piksel, 600 ms, kamera tidak ikut lompatan dan tanpa double jump',()=>{
   const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage),e=a.elements;
   a.tick(1);
   assert.equal(e.jumpMode.disabled,false);e.jumpMode.onclick();assert.equal(e.jumpMode['aria-pressed'],'true');
   press(a.events,' ');
+  const base=a.tick(1)[0][2];
   const check=(time,height)=>{
     const lines=a.tick(time);
-    assert.deepEqual(a.sprites[0].center,[450,300]);
+    assert.ok(Math.abs(a.sprites[0].center[1]-(300-height))<1e-7);
+    assert.deepEqual(lines[0][2],base);
     const line=lines.find(s=>s[0]==='#2684ff');
     if(height===0)assert.equal(line,undefined);
     else assert.ok(Math.abs(line[2][1][1]-line[2][0][1]-height)<1e-7);
@@ -589,7 +617,7 @@ test('Jump dari elevasi inspeksi mendarat dengan gravitasi; nonaktifkan Jump unt
   const project=fixture();project.state.player.elevation=2;
   const storage=memoryStorage(project),a=loadApp(900,600,storage),e=a.elements;
   a.tick(1);assert.deepEqual(a.sprites[0].center,[450,284]);
-  e.jumpMode.onclick();press(a.events,' ');
+  press(a.events,'j');
   a.tick(151);
   assert.ok(Math.abs(a.sprites[0].center[1]-288)<1e-7); // jatuh 4 px dalam 150 ms
   e.jumpMode.onclick();a.tick(302);

@@ -30,7 +30,7 @@ const WorldPortal = (() => {
   }
   // Radius collision menyentuh kontur sebelum pusat sampai ke ruas.
   function touches(pose,portal,contains,previous=null) {
-    if(!pose.intent) return false;
+    if(!pose.intent||pose.flying) return false;
     const seg=portal.segment, normal=WorldMaps.inward(seg,contains);
     if(!normal)return false;
     const [du,dv]=normal;

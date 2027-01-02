@@ -17,9 +17,10 @@ function setup({result, statusCode=200, unavailable=false, token='local-token',c
   const stopButton={hidden:true,disabled:false,addEventListener(type,fn){assert.equal(type,'click');stopClick=fn;},
     setAttribute(key,value){this[key]=value;}};
   const status={hidden:true,textContent:''};
+  const overlay={hidden:true,setAttribute(key,value){this[key]=value;}};
   vm.runInNewContext(script,{
     document:{currentScript:{dataset:{version:'initial',pullToken:token}},
-      getElementById:id=>id==='gitPull'?button:id==='serverStop'?stopButton:status},
+      getElementById:id=>id==='gitPull'?button:id==='serverStop'?stopButton:id==='gitPullOverlay'?overlay:status},
     window:{confirm(){confirmations++;return confirmed;}},
     location:{reload(){reloads++;}},
     setTimeout(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id;},
@@ -40,7 +41,7 @@ function setup({result, statusCode=200, unavailable=false, token='local-token',c
     assert.ok(found,'timer '+delay);
     timers.delete(found[0]);await found[1].fn();
   }
-  return {button,stopButton,status,calls,click,stopClick,fire,reloads:()=>reloads,confirmations:()=>confirmations};
+  return {button,stopButton,status,overlay,calls,click,stopClick,fire,reloads:()=>reloads,confirmations:()=>confirmations};
 }
 
 test('pull hanya saat klik, memakai token dan POST; reload setelah commit berubah',async()=>{
@@ -52,6 +53,8 @@ test('pull hanya saat klik, memakai token dan POST; reload setelah commit beruba
   const pending=a.click();
   assert.equal(a.button.disabled,true);
   assert.equal(a.button['aria-busy'],'true');
+  assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'false');
+  assert.equal(a.status.hidden,true);
   await a.click(); // klik berulang tidak menambah request
   await pending;
   const posts=a.calls.filter(c=>c.url==='/__git_pull');
@@ -59,6 +62,7 @@ test('pull hanya saat klik, memakai token dan POST; reload setelah commit beruba
   assert.equal(posts[0].options.method,'POST');
   assert.equal(posts[0].options.headers['X-Kanvas-Pull-Token'],'local-token');
   assert.equal(a.status.textContent,'Pull berhasil.');
+  assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'true');
   await a.fire(700);
   assert.equal(a.calls.length,2); // auto-reload ditahan ketika pull
   await a.fire(500);
@@ -76,7 +80,7 @@ test('pull tanpa commit baru atau gagal tidak reload dan ikon aktif kembali',asy
     assert.equal(a.reloads(),0);
     assert.equal(a.button.disabled,false);
     assert.equal(a.button['aria-busy'],'false');
-    assert.equal(a.status.hidden,false);
+    assert.equal(a.overlay.hidden,true);assert.equal(a.status.hidden,false);
     await a.fire(6500);
     assert.equal(a.status.hidden,true);
   }
@@ -137,6 +141,7 @@ test('perubahan server menunggu instance baru sebelum reload, tidak membuka tab 
   await a.click();
   assert.equal(a.reloads(),0);
   assert.equal(a.button.disabled,true);assert.equal(a.stopButton.disabled,true);
+  assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'false');
   for(let i=0;i<3;i++){await a.fire(500);assert.equal(a.reloads(),0);}
   await a.fire(500);
   assert.equal(a.reloads(),1);
@@ -148,7 +153,7 @@ test('sintaks server tidak valid mempertahankan halaman dan menghentikan auto-re
   await a.click();
   assert.equal(a.reloads(),0);
   assert.equal(a.button.disabled,false);
-  assert.match(a.status.textContent,/Server lama/);
+  assert.match(a.status.textContent,/Server lama/);assert.equal(a.overlay.hidden,true);
   await a.fire(700);
   assert.equal(a.calls.length,1);
 });
@@ -159,5 +164,5 @@ test('restart yang terlalu lama memberi pesan pemulihan tanpa reload halaman off
   for(let i=0;i<61;i++)await a.fire(500);
   assert.equal(a.reloads(),0);
   assert.equal(a.button.disabled,false);
-  assert.match(a.status.textContent,/Server belum kembali/);
+  assert.match(a.status.textContent,/Server belum kembali/);assert.equal(a.overlay.hidden,true);
 });
