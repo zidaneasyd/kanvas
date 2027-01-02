@@ -2,10 +2,11 @@
 
 function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,exportProject,importProject,stopPlayer,notify}) {
   const byId=id=>document.getElementById(id);
-  const dialog=byId('mapDialog'), list=byId('mapList'), graph=byId('mapGraph');
+  const dialog=byId('mapDialog'), list=byId('mapList');
+  const graph=createWorldGraph({getStore,getActiveId,recall,stopPlayer});
   const heading=byId('mapDialogTitle'), mapsButton=byId('mapsBtn'), count=byId('mapsCount');
   const shortcuts=byId('shortcutDialog'), actions=byId('mapActions'), errorLine=byId('mapError');
-  let view='list', destination=null;
+  let destination=null;
   function thumb(points) {
     const canvas=document.createElement('canvas');
     canvas.width=96;canvas.height=60;
@@ -45,51 +46,26 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
   function render() {
     const store=getStore(),maps=store.all();
     const choosing=Boolean(destination);
-    heading.textContent=choosing?'Pilih peta tujuan':view==='graph'?'Sambungan antar peta':'Peta tersimpan';
+    heading.textContent=choosing?'Pilih peta tujuan':'Peta tersimpan';
     actions.hidden=choosing;
     errorLine.hidden=true;errorLine.textContent='';
-    list.hidden=view==='graph'&&!choosing;graph.hidden=!list.hidden;
-    byId('mapListBtn').setAttribute('aria-pressed',String(view==='list'));
-    byId('mapGraphBtn').setAttribute('aria-pressed',String(view==='graph'));
     byId('captureMapBtn').disabled=!hasMap();
-    list.replaceChildren();graph.replaceChildren();
-    if(!list.hidden) {
-      const visible=maps.filter(m=>!choosing||m.id!==destination.exclude);
-      if(!visible.length) {
-        const empty=document.createElement('p');empty.textContent=choosing?
-          'Simpan peta lain dahulu sebelum menghubungkan portal.':'Belum ada peta tersimpan.';
-        list.append(empty);
+    list.replaceChildren();
+    const visible=maps.filter(m=>!choosing||m.id!==destination.exclude);
+    if(!visible.length) {
+      const empty=document.createElement('p');empty.textContent=choosing?
+        'Simpan peta lain dahulu sebelum menghubungkan portal.':'Belum ada peta tersimpan.';
+      list.append(empty);
+    }
+    for(const map of visible) {
+      const row=document.createElement('div');row.className='map-row';row.append(mapCard(map));
+      if(!choosing) {
+        const del=button('×',()=>{remove(map.id);render();});
+        del.className='map-delete';del.title='Hapus '+map.id;del.setAttribute('aria-label',del.title);
+        row.append(del);
       }
-      for(const map of visible) {
-        const row=document.createElement('div');row.className='map-row';row.append(mapCard(map));
-        if(!choosing) {
-          const del=button('×',()=>{remove(map.id);render();});
-          del.className='map-delete';del.title='Hapus '+map.id;del.setAttribute('aria-label',del.title);
-          row.append(del);
-        }
-        list.append(row);
-      }
-      return;
+      list.append(row);
     }
-    if(!maps.length) { graph.textContent='Belum ada peta tersimpan.';return; }
-    const columnCount=Math.min(4,Math.max(1,Math.ceil(Math.sqrt(maps.length))));
-    const cellW=154, cellH=120, w=columnCount*cellW,h=Math.ceil(maps.length/columnCount)*cellH;
-    const stage=document.createElement('div');stage.className='map-graph-stage';
-    stage.style.width=w+'px';stage.style.height=h+'px';
-    const lines=document.createElement('canvas');lines.width=w;lines.height=h;stage.append(lines);
-    const ctx=lines.getContext('2d'), positions=new Map();
-    maps.forEach((m,i)=>positions.set(m.id,[(i%columnCount)*cellW+cellW/2,Math.floor(i/columnCount)*cellH+cellH/2]));
-    ctx.beginPath();
-    for(const link of store.allLinks()) {
-      const a=positions.get(link.a.mapId),b=positions.get(link.b.mapId);
-      if(a&&b){ctx.moveTo(...a);ctx.lineTo(...b);}
-    }
-    ctx.strokeStyle='#2684ff';ctx.lineWidth=1.5;ctx.stroke();
-    for(const m of maps) {
-      const card=mapCard(m),[x,y]=positions.get(m.id);card.className='map-node';
-      card.style.left=(x-64)+'px';card.style.top=(y-45)+'px';stage.append(card);
-    }
-    graph.append(stage);
   }
   function refresh() {
     const n=getStore().all().length;
@@ -97,13 +73,15 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
     mapsButton.title='Peta tersimpan ('+n+')';
     byId('saveMapBtn').disabled=!hasMap();
     if(dialog.open)render();
+    graph.refresh();
   }
   function show(next='list') {
-    const pending=destination;destination=null;pending?.cancel();view=next;stopPlayer();render();
-    if(!dialog.open)dialog.showModal();
+    const pending=destination;destination=null;pending?.cancel();stopPlayer();
+    if(next==='graph'){if(dialog.open)dialog.close();graph.show();return;}
+    render();if(!dialog.open)dialog.showModal();
   }
   function choose(exclude,select,cancel) {
-    destination={exclude,select,cancel};view='list';stopPlayer();render();
+    destination={exclude,select,cancel};stopPlayer();render();
     if(!dialog.open)dialog.showModal();
   }
   dialog.addEventListener('close',()=>{
@@ -114,8 +92,7 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
   shortcuts.addEventListener('click',e=>{if(e.target===shortcuts)shortcuts.close();});
   mapsButton.onclick=()=>show();
   byId('mapClose').onclick=()=>dialog.close();
-  byId('mapListBtn').onclick=()=>{view='list';render();};
-  byId('mapGraphBtn').onclick=()=>{view='graph';render();};
+  byId('mapGraphBtn').onclick=()=>show('graph');
   byId('captureMapBtn').onclick=()=>{capture();refresh();};
   byId('saveMapBtn').onclick=()=>{capture();refresh();};
   byId('exportProjectBtn').onclick=exportProject;
@@ -130,5 +107,5 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
   function showShortcuts(){stopPlayer();if(!shortcuts.open)shortcuts.showModal();}
   byId('shortcutsBtn').onclick=showShortcuts;
   byId('shortcutClose').onclick=()=>shortcuts.close();
-  return {refresh,show,choose,showShortcuts,get blocked(){return dialog.open||shortcuts.open;}};
+  return {refresh,show,choose,showShortcuts,get blocked(){return dialog.open||shortcuts.open||graph.open;}};
 }

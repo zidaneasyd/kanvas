@@ -69,6 +69,18 @@ function loadApp(width = 900, height = 600, storage, options={}) {
   };
   Object.assign(elements.minimap,{getContext:()=>miniCtx,
     getBoundingClientRect:()=>({width:Math.min(220,width*0.4),height:Math.min(160,height*0.27)})});
+  const graphFrames=[];
+  let graphPath=[];
+  const graphCtx={
+    setTransform(){},clearRect(){graphFrames.push({fills:[],strokes:[]});},
+    beginPath(){graphPath=[];},moveTo(x,y){graphPath.push([x,y]);},lineTo(x,y){graphPath.push([x,y]);},
+    closePath(){},fill(){graphFrames.at(-1).fills.push({points:graphPath.slice(),style:this.fillStyle});},
+    stroke(){graphFrames.at(-1).strokes.push({points:graphPath.slice(),style:this.strokeStyle,width:this.lineWidth});},
+    arc(x,y){graphPath.push([x,y]);},fillText(){}
+  };
+  Object.assign(elements.graphCanvas,{getContext:()=>graphCtx,
+    getBoundingClientRect:()=>({left:0,top:0,width:width*0.95,height:height*0.85}),
+    setPointerCapture(){},hasPointerCapture:()=>false});
   Object.assign(elements.inspectPreview, {width:280,height:220,getContext:() => ({
     clearRect() {}, strokeRect() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {},
     closePath() {}, stroke() {},
@@ -99,7 +111,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
     assert.ok(entry,'timer '+delay+' tidak ditemukan');
     timers.delete(entry[0]);entry[1].fn();
   }
-  return {elements, events, tick, sprites, previews,downloads,miniFrames, pending: () => Boolean(frame),
+  return {elements, events, tick, sprites, previews,downloads,miniFrames,graphFrames, pending: () => Boolean(frame),
     idle:()=>fireTimer(),hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),fireTimer};
 }
 
@@ -478,10 +490,10 @@ test('capture, dialog daftar, graf dan pemulihan session menjaga map serta kamer
   const second=storage.snapshot().state.mapId;
   assert.notEqual(first,second);assert.equal(e.mapsCount.textContent,'2');
   press(events,'m',{altKey:true});
-  assert.ok(e.mapDialog.open&&!e.mapGraph.hidden);
-  const stage=e.mapGraph.children[0];
-  assert.equal(stage.children.length,3); // canvas link, dua tombol peta
-  stage.children[2].onclick();
+  assert.ok(e.graphDialog.open&&!e.mapDialog.open);
+  assert.equal(e.graphSelect.children.length,2);
+  e.graphSelect.value=first;e.graphSelect.onchange();e.graphOpen.onclick();
+  assert.equal(e.graphDialog.open,false);
   assert.equal(storage.snapshot().state.mapId,first);
   assert.equal(storage.snapshot().state.cropped,true);
   e.follow.onclick();e.ghostBtn.onclick();events.pagehide();
@@ -836,4 +848,46 @@ test('M menyembunyikan seluruh minimap tanpa menghentikan gerakan, saat ditampil
   restored.elements.mapsBtn.onclick();
   assert.equal(restored.elements.mapDialog.open,true);
   assert.ok(count>=1);
+});
+
+test('graf spasial terpisah, garis portal enam strip, pan/zoom dan pilihan map',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link]}));
+  const a=loadApp(900,600,storage);
+  const {elements:e,events,graphFrames}=a;a.tick(1);
+  e.mapsBtn.onclick();assert.equal(e.mapDialog.open,true);
+  e.mapGraphBtn.onclick();assert.equal(e.mapDialog.open,false);assert.equal(e.graphDialog.open,true);
+  assert.equal(e.graphSummary.textContent,'2 peta · 1 sambungan');
+  const before=graphFrames.at(-1);
+  const stripes=before.strokes.filter(s=>s.width===2);
+  assert.equal(stripes.length,12);
+  assert.deepEqual(stripes.map(s=>s.style),Array.from({length:12},(_,i)=>i%2?'#f4f7fa':'#2684ff'));
+  assert.equal(before.strokes.filter(s=>s.style==='#579de3b3').length,1);
+  const first=before.fills[0].points;
+  e.graphZoomIn.onclick();
+  assert.notDeepEqual(graphFrames.at(-1).fills[0].points,first);
+  e.graphFit.onclick();
+  assert.deepEqual(graphFrames.at(-1).fills[0].points,first);
+  const p={button:0,pointerId:1,clientX:120,clientY:120,preventDefault(){}};
+  e.graphCanvas.listeners.pointerdown(p);e.graphCanvas.listeners.pointermove({...p,clientX:140,clientY:135});
+  e.graphCanvas.listeners.pointerup({...p,clientX:140,clientY:135});
+  assert.deepEqual(graphFrames.at(-1).fills[0].points,first.map(([x,y])=>[x+20,y+15]));
+  assert.equal(storage.snapshot().state.mapId,'A');
+  press(events,'w');assert.ok(!a.pending());
+  e.graphFit.onclick();
+  // Click the center of the second rectangle to load it.
+  const other=graphFrames.at(-1).fills[1].points;
+  const center=other.reduce(([x,y],[u,v])=>[x+u/other.length,y+v/other.length],[0,0]);
+  const click={...p,clientX:center[0],clientY:center[1]};
+  e.graphCanvas.listeners.pointerdown(click);e.graphCanvas.listeners.pointerup(click);
+  assert.equal(e.graphDialog.open,false);assert.equal(storage.snapshot().state.mapId,'B');
+});
+
+test('graf kosong bisa ditutup tanpa membuka daftar atau mengubah dunia',()=>{
+  const a=loadApp();a.tick(0);press(a.events,'m',{altKey:true});
+  assert.ok(a.elements.graphDialog.open&&!a.elements.mapDialog.open);
+  assert.match(a.elements.graphSummary.textContent,/Belum ada/);
+  assert.equal(a.elements.graphOpen.disabled,true);
+  a.elements.graphFit.onclick();a.elements.graphClose.onclick();
+  assert.equal(a.elements.graphDialog.open,false);
 });

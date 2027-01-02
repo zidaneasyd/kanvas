@@ -87,17 +87,24 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 .world-action-row button[aria-pressed=true] { color:#70bdff }
 .map-row { display:flex; border-top:1px solid #343434; align-items:center; padding:6px 0; gap:4px }
 .map-card { display:flex; flex:1; width:auto; height:auto; min-width:0; gap:10px; justify-content:flex-start; text-align:left; padding:4px; border-radius:5px }
-.map-card:hover,.map-node:hover { background:#2e2e32 }
-.map-card strong,.map-card small,.map-node strong,.map-node small { display:block; overflow-wrap:anywhere }
-.map-card small,.map-node small { color:#9fa4ab; font-size:11px }
+.map-card:hover { background:#2e2e32 }
+.map-card strong,.map-card small { display:block; overflow-wrap:anywhere }
+.map-card small { color:#9fa4ab; font-size:11px }
 .map-thumb { flex:0 0 96px; width:96px; height:60px; background:#141414; border-radius:3px }
 .map-delete { font-size:20px; flex:0 0 32px }
-#mapGraph { overflow:auto; max-height:65vh }
-.map-graph-stage { position:relative; margin:auto }
-.map-graph-stage>canvas { position:absolute; inset:0; pointer-events:none }
-.map-node { background:#27272b; position:absolute; display:flex; flex-direction:column; width:128px; height:90px; gap:2px; align-items:center; border-radius:5px; padding:3px; border:1px solid #444; font-size:10px }
-.map-node .map-thumb { width:80px; height:46px; flex:0 0 46px }
-.map-node span { min-width:0; line-height:1.2 }
+#graphDialog { width:95vw; height:95vh; height:95dvh; max-width:95vw; max-height:95dvh; box-sizing:border-box; padding:0; border:1px solid #4448; border-radius:8px; background:#16181cde; color:#ddd; overflow:hidden; font:13px/1.4 system-ui }
+#graphDialog::backdrop { background:#0005 }
+.graph-content { display:flex; flex-direction:column; width:100%; height:100%; min-height:0 }
+.graph-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px 14px; border-bottom:1px solid #7d899b33 }
+.graph-header h2 { margin:0; font-size:16px }
+.graph-header small,.graph-footer { color:#aeb9c7; font-size:11px }
+.graph-tools { display:flex; align-items:center; gap:4px; flex-wrap:wrap; max-width:100%; min-width:0 }
+.graph-tools select { max-width:min(160px,42vw); min-width:0; padding:5px; border:1px solid #59616d; background:#252a31; color:#e0e6ef; border-radius:4px }
+#graphOpen { width:auto; padding:0 8px; border-radius:4px; background:#2a3544 }
+#graphZoomOut,#graphZoomIn,#graphClose { font-size:20px }
+#graphCanvas { display:block; flex:1; min-height:0; width:100%; height:0; cursor:grab; touch-action:none; user-select:none }
+#graphCanvas.drag { cursor:grabbing }
+.graph-footer { padding:5px 14px 9px }
 .shortcut-list { display:grid; grid-template-columns:minmax(90px,38%) 1fr; gap:8px; margin:0 }
 .shortcut-list dt { color:#70bdff; font-variant-numeric:tabular-nums }
 .shortcut-list dd { margin:0 }

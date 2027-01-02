@@ -20,6 +20,8 @@
   <script defer src="js/world/session.js"></script>
   <script defer src="js/world/project.js"></script>
   <script defer src="js/world/portal.js"></script>
+  <script defer src="js/world/layout.js"></script>
+  <script defer src="js/world/graph.js"></script>
   <script defer src="js/world/ui.js"></script>
   <script defer src="js/main.js"></script>
 </head>
@@ -112,11 +114,27 @@
   <section class="world-dialog-content">
     <header><h2 id="mapDialogTitle">Peta tersimpan</h2><button id="mapClose" aria-label="Tutup">×</button></header>
     <div id="mapActions">
-      <div class="world-action-row"><button id="mapListBtn" aria-pressed="true">Daftar</button><button id="mapGraphBtn" aria-pressed="false">Sambungan</button><button id="captureMapBtn">+ Simpan peta</button></div>
+      <div class="world-action-row"><button id="mapGraphBtn">Sambungan (Alt+M)</button><button id="captureMapBtn">+ Simpan peta</button></div>
       <div class="world-action-row"><button id="exportProjectBtn">Ekspor JSON</button><button id="importProjectBtn">Impor JSON</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
     </div>
     <p id="mapError" role="alert" hidden></p>
-    <div id="mapList"></div><div id="mapGraph" hidden></div>
+    <div id="mapList"></div>
+  </section>
+</dialog>
+<dialog id="graphDialog" aria-labelledby="graphTitle">
+  <section class="graph-content">
+    <header class="graph-header">
+      <div><h2 id="graphTitle">Sambungan antar-map</h2><small id="graphSummary"></small></div>
+      <div class="graph-tools">
+        <select id="graphSelect" aria-label="Pilih map"></select><button id="graphOpen">Buka peta</button>
+        <button id="graphZoomOut" title="Perkecil" aria-label="Perkecil">−</button>
+        <button id="graphZoomIn" title="Perbesar" aria-label="Perbesar">+</button>
+        <button id="graphFit" title="Tampilkan semua" aria-label="Tampilkan semua"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button>
+        <button id="graphClose" title="Tutup" aria-label="Tutup">×</button>
+      </div>
+    </header>
+    <canvas id="graphCanvas" aria-label="Kontur peta dan sambungan portal; klik peta untuk memuatnya"></canvas>
+    <footer class="graph-footer">Seret untuk pan · Roda mouse untuk zoom · Klik peta untuk membukanya</footer>
   </section>
 </dialog>
 <dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
@@ -127,7 +145,7 @@
       <dt>C</dt><dd>Kamera follow 100%</dd><dt>H</dt><dd>Collision lingkaran</dd>
       <dt>G</dt><dd>Ghost</dd><dt>0</dt><dd>Reset kamera</dd>
       <dt>M</dt><dd>Tampilkan/sembunyikan minimap</dd><dt>Shift + M</dt><dd>Simpan peta</dd>
-      <dt>Alt + M</dt><dd>Graf sambungan</dd>
+      <dt>Alt + M</dt><dd>Peta sambungan spasial</dd>
       <dt>Ikon peta</dt><dd>Daftar peta tersimpan</dd><dt>P</dt><dd>Edit portal</dd>
       <dt>Klik kanan portal</dt><dd>Hapus pasangan portal</dd>
       <dt>Shift + S</dt><dd>Ekspor proyek JSON</dd><dt>?</dt><dd>Panduan shortcut</dd>

@@ -97,7 +97,7 @@ Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON 
 | M | Tampilkan/sembunyikan minimap. |
 | Ikon peta | Daftar map tersimpan; pilih untuk membuka dan auto-cut. |
 | Shift + M / ikon tambah | Simpan map aktif tanpa mengubah tampilannya. |
-| Alt + M | Graf sambungan antar-map. Klik thumbnail untuk memuat map. |
+| Alt + M | Graf sambungan spasial (modal terpisah 95% layar). Klik kontur untuk memuat map; seret untuk pan, roda mouse untuk zoom, atau pilih Tampilkan semua. |
 | P / ikon portal | Pilih ruas di kontur lalu hubungkan ke ruas di map lain. |
 | G / ikon Ghost | Karakter transparan, melewati batas map; matikan untuk kembali ke posisi valid terdekat. |
 | Shift + S | Ekspor proyek lengkap JSON. |
@@ -163,7 +163,9 @@ Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketik
 | `js/world/portal.js` | Snap, editor ruas, kontak collision dan titik keluar. |
 | `js/world/session.js` | Snapshot sesi tab tanpa gambar bitmap. |
 | `js/world/project.js` | Validasi, ekspor/impor, dan migrasi format lama; menyimpan paket karakter asli. |
-| `js/world/ui.js` | Daftar peta, graf sambungan, dan dialog shortcut/proyek. |
+| `js/world/ui.js` | Daftar peta dan dialog shortcut/proyek. |
+| `js/world/layout.js` | Layout spasial map dan endpoint portal; translasi tanpa mengubah geometri asli. |
+| `js/world/graph.js` | Modal graf mandiri, pan/zoom dan seleksi map. |
 | `js/main.js` | Integrasi modul, kamera, ukuran kanvas, dan lifecycle dunia. |
 
 ## Pengujian
