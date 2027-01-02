@@ -5,8 +5,13 @@ function createCharacterController(requestDraw) {
   const speed = 5, sprintSpeed = 30;
   const keys = new Set();
   const bindings = {
-    w:'up', arrowup:'up', s:'down', arrowdown:'down',
-    a:'left', arrowleft:'left', d:'right', arrowright:'right', x:'sprint'
+    w:[0,-1], arrowup:[0,-1], numpad8:[0,-1],
+    s:[0,1], arrowdown:[0,1], numpad2:[0,1],
+    a:[-1,0], arrowleft:[-1,0], numpad4:[-1,0],
+    d:[1,0], arrowright:[1,0], numpad6:[1,0],
+    q:[-1,-1], numpad7:[-1,-1], e:[1,-1], numpad9:[1,-1],
+    v:[-1,1], numpad1:[-1,1], b:[1,1], numpad3:[1,1],
+    x:[0,0]
   };
   let appearance, position, contains, motion, previousTime, mapPoints;
   let ghost=false, paused=false, travelPath=[], elevation=0, jumpMode=false, flight=null;
@@ -60,9 +65,14 @@ function createCharacterController(requestDraw) {
   }
 
   function rebuildMotion(time) {
-    const active = new Set([...keys].map(k => bindings[k]));
-    const x = Number(active.has('right')) - Number(active.has('left'));
-    const y = Number(active.has('down')) - Number(active.has('up'));
+    // Set mempertahankan urutan keydown. Arah terbaru menang per sumbu,
+    // sehingga pembalikan tidak macet saat tombol lama belum dilepas.
+    let x=0,y=0;
+    for(const key of keys) {
+      const [dx,dy]=bindings[key];
+      if(dx)x=dx;
+      if(dy)y=dy;
+    }
     const du = y+x, dv = y-x;
     const length = Math.hypot(du,dv);
     motion = length ? {du:du/length, dv:dv/length, start:time} : null;
@@ -235,6 +245,7 @@ function characterKey(event) {
   const code=event.code||'';
   if(/^Key[A-Z]$/.test(code))return code.slice(3).toLowerCase();
   if(/^Arrow(Up|Down|Left|Right)$/.test(code))return code.toLowerCase();
+  if(/^Numpad[12346789]$/.test(code))return code.toLowerCase();
   if(code==='Space')return 'space';
   const key=String(event.key??'').toLowerCase();
   return key===' '||key==='spacebar'?'space':key;
@@ -259,8 +270,8 @@ function bindCharacterControls(player, toggleFollow, toggleFootprint, blocked = 
     }
     if (player.keyChange(key, down, performance.now())) event.preventDefault();
   }
-  window.addEventListener('keydown', event => handle(event,true));
-  window.addEventListener('keyup', event => handle(event,false));
+  window.addEventListener('keydown', event => handle(event,true),true);
+  window.addEventListener('keyup', event => handle(event,false),true);
   window.addEventListener('blur', player.stop);
   document.addEventListener('visibilitychange', () => { if (document.hidden) player.stop(); });
 }

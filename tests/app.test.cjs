@@ -646,6 +646,57 @@ test('seluruh chord delapan arah WASD/panah + X + Space, di kedua mode dan uruta
   }
 });
 
+test('pergantian arah saat Space ditahan: arah serong terbaru masuk sebelum tombol lama dilepas',()=>{
+  for(const mode of [false,true])for(const arrow of [false,true]) {
+    const project=fixture();project.state.jumpMode=mode;
+    const storage=memoryStorage(project),a=loadApp(900,600,storage);a.tick(1);
+    const codes=arrow?{w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRight'}:{w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD'};
+    const down=code=>press(a.events,'Unidentified',{code});
+    const up=code=>a.events.keyup({key:'Unidentified',code,preventDefault(){}});
+    down('Space');down('KeyX');down(codes.d);
+    let time=1,last={u:3,v:3};
+    const verify=(x,y)=>{
+      const lines=a.tick(time+=20);
+      const lift=lines.find(s=>s[0]==='#2684ff');
+      assert.ok(lift&&lift[2][1][1]>lift[2][0][1]);
+      a.events.pagehide();const p=storage.snapshot().state.player;
+      const du=p.u-last.u,dv=p.v-last.v;
+      const sign=n=>Math.abs(n)<1e-7?0:Math.sign(n);
+      assert.equal(sign(du-dv),x);assert.equal(sign(du+dv),y);
+      assert.ok(Math.abs(Math.hypot(du,dv)-.6)<1e-7);
+      last=p;
+    };
+    verify(1,0);
+    down(codes.w);verify(1,-1);
+    down(codes.a);verify(-1,-1); // D masih ditahan
+    down(codes.s);verify(-1,1); // W masih ditahan
+    up(codes.d);down(codes.d);verify(1,1);
+    up(codes.s);verify(1,-1); // W yang masih ditahan kembali aktif
+    up(codes.w);verify(1,0);
+    up(codes.d);verify(-1,0); // A masih ditahan
+    up(codes.a);up('KeyX');a.tick(time+=20);a.events.pagehide();
+    assert.equal(storage.snapshot().state.player.u,last.u);
+    assert.equal(storage.snapshot().state.player.v,last.v);
+  }
+});
+
+test('arah serong satu tombol Q/E/V/B dan numpad berfungsi sambil menahan Space atau Z',()=>{
+  for(const mode of [false,true])for(const lift of ['Space','KeyZ'])for(const [code,x,y] of [
+    ['KeyQ',-1,-1],['KeyE',1,-1],['KeyV',-1,1],['KeyB',1,1],
+    ['Numpad7',-1,-1],['Numpad9',1,-1],['Numpad1',-1,1],['Numpad3',1,1]
+  ]) {
+    const project=fixture();project.state.jumpMode=mode;
+    const storage=memoryStorage(project),a=loadApp(900,600,storage);a.tick(1);
+    press(a.events,'Unidentified',{code:lift});
+    press(a.events,'Unidentified',{code});
+    const lines=a.tick(101),line=lines.find(s=>s[0]==='#2684ff');
+    assert.ok(line&&line[2][1][1]>line[2][0][1],code+'+'+lift);
+    a.events.pagehide();const p=storage.snapshot().state.player;
+    assert.ok(Math.abs(Math.hypot(p.u-3,p.v-3)-.5)<1e-7);
+    assert.equal(Math.sign(p.u-p.v),x);assert.equal(Math.sign(p.u+p.v-6),y);
+  }
+});
+
 test('Z alternatif mendukung sprint, pelepasan salah satu dari dua tombol angkat tidak menghentikan ascent',()=>{
   const storage=memoryStorage(fixture()),a=loadApp(900,600,storage);a.tick(1);
   for(const code of ['KeyW','KeyD','KeyX','KeyZ'])press(a.events,'Unidentified',{code});
