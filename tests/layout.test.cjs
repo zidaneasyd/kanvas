@@ -2,8 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const env=vm.createContext({});
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/world/layout.js'),'utf8'),env);
-const layout=(maps,links,active)=>JSON.parse(JSON.stringify(vm.runInContext('WorldLayout',env).layout(maps,links,active)));
+for(const file of ['polygon.js','world/layout.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file),'utf8'),env);
+const layout=(maps,links,active,slots)=>JSON.parse(JSON.stringify(vm.runInContext('WorldLayout',env).layout(maps,links,active,slots)));
 const rect=(id,u,v,w=6,h=6)=>({id,polygon:[[u,v],[u+w,v],[u+w,v+h],[u,v+h]]});
 const link=(id,a,as,b,bs)=>({id,a:{mapId:a,segment:as},b:{mapId:b,segment:bs}});
 const project=([u,v])=>[u-v,(u+v)*0.5];
@@ -29,6 +29,17 @@ function verify(maps,links,out) {
       assert.ok(Math.abs(b[0]-a[0])>1e-9&&Math.abs(Math.abs(b[0]-a[0])-2*Math.abs(b[1]-a[1]))<1e-8,'connector follows a U/V isometric axis');
     }
   }
+  // All actual footprints remain within their equal-sized UV slot.
+  assert.equal(out.blocks.length,out.boardSize**2);
+  for(const m of out.maps) {
+    const b=out.blocks.find(b=>b.mapId===m.id);
+    assert.ok(b);assert.deepEqual(m.slot,{u:b.u,v:b.v});
+    for(const [x,y] of m.points) {
+      const u=y+x/2,v=y-x/2;
+      assert.ok(u>=b.u*out.pitch-1e-8&&u<=b.u*out.pitch+out.blockSize+1e-8);
+      assert.ok(v>=b.v*out.pitch-1e-8&&v<=b.v*out.pitch+out.blockSize+1e-8);
+    }
+  }
   // UV bounding boxes are disjoint (stronger than no footprint overlap).
   const boxes=out.maps.map(m=>{
     const p=maps.find(n=>n.id===m.id).polygon.map(p=>add(p,m.offset));
@@ -37,7 +48,7 @@ function verify(maps,links,out) {
   boxes.forEach((a,i)=>boxes.slice(i+1).forEach(b=>assert.ok(a[2]<=b[0]||b[2]<=a[0]||a[3]<=b[1]||b[3]<=a[1])));
 }
 test('portal berhadapan ditempatkan tepat segaris dengan jarak minimal',()=>{
-  const maps=[rect('A',100,50),rect('B',-10,-20,12,7)];
+  const maps=[rect('A',100,50),rect('B',-10,-20,12,6)];
   const links=[link('p','A',[106,52,106,54],'B',[-10,-18,-10,-16])];
   const out=layout(maps,links,'A');verify(maps,links,out);
   const {a,b,path}=out.links[0];assert.equal(path.length,2);assert.ok(Math.abs(Math.abs(b.point[0]-a.point[0])-2*Math.abs(b.point[1]-a.point[1]))<1e-8);
@@ -58,7 +69,7 @@ test('cabang, loop, bentuk cekung dan komponen tanpa portal tetap utuh',()=>{
   assert.equal(JSON.stringify([maps,links]),before);
 });
 test('layout kosong dan banyak peta tanpa portal',()=>{
-  assert.deepEqual(layout([],[]),{maps:[],links:[],bounds:null});
+  const empty=layout([],[]);assert.equal(empty.boardSize,0);assert.equal(empty.blocks.length,0);assert.equal(empty.bounds,null);
   const maps=Array.from({length:200},(_,i)=>rect(String(i),i*20,0,4+i%8,5+i%9));
   verify(maps,[],layout(maps,[],'0'));
 });
@@ -74,4 +85,17 @@ test('rute siku-siku mengitari map yang menghalangi garis langsung',()=>{
     if(a[1]===b[1]&&Math.min(a[0],b[0])<7&&Math.max(a[0],b[0])>3)assert.ok(Math.abs(a[1])>=2);
     if(a[0]===b[0]&&a[0]>3&&a[0]<7)assert.ok(Math.max(a[1],b[1])<=-2||Math.min(a[1],b[1])>=2);
   }
+});
+
+test('blok 98x98 + celah 8, layout mengikuti posisi tersimpan serta portal ikut berpindah',()=>{
+  const maps=[rect('A',0,0,98,98),rect('B',200,300,98,98),rect('C',700,700,6,8)];
+  const links=[link('P','A',[98,48,98,50],'B',[200,348,200,350])];
+  const initial=layout(maps,links,'A');
+  assert.equal(initial.blockSize,98);assert.equal(initial.gutter,8);assert.equal(initial.pitch,106);
+  assert.equal(initial.boardSize,2);assert.equal(initial.blocks.length,4);verify(maps,links,initial);
+  const a=initial.slots.find(s=>s.mapId==='A'),b=initial.slots.find(s=>s.mapId==='B');
+  const swapped=initial.slots.map(s=>s.mapId==='A'?{mapId:'A',u:b.u,v:b.v}:s.mapId==='B'?{mapId:'B',u:a.u,v:a.v}:s);
+  const updated=layout(maps,links,'C',swapped);verify(maps,links,updated);
+  assert.deepEqual(updated.slots,swapped);assert.notDeepEqual(initial.links[0].a.point,updated.links[0].a.point);
+  assert.deepEqual(updated,layout(maps,links,'C',swapped));
 });

@@ -308,7 +308,7 @@
   worldUI=createWorldUI({
     getStore:()=>world,getActiveId:()=>activeMapId,hasMap:()=>Boolean(polygon),
     capture:()=>capture(),recall:id=>{if(loadMap(id))notify(id+' dimuat.');},remove:removeMap,
-    exportProject,importProject,stopPlayer:player.stop,notify,portalChanged:()=>{syncPortals();session?.save();}
+    exportProject,importProject,stopPlayer:player.stop,notify,portalChanged:()=>{syncPortals();session?.save();},graphChanged:()=>session?.save()
   });
   portalEditor=createPortalEditor({canvas,camera,renderer,
     getPolygon:()=>polygon,getMapId:()=>activeMapId,ensureMap:()=>capture(true),getStore:()=>world,

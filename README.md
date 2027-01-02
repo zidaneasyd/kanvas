@@ -97,7 +97,7 @@ Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON 
 | M | Tampilkan/sembunyikan minimap. |
 | Ikon peta | Daftar map tersimpan; pilih untuk membuka dan auto-cut. |
 | Shift + M / ikon tambah | Simpan map aktif tanpa mengubah tampilannya. |
-| Alt + M | Editor sambungan spasial (modal terpisah 95% layar). Klik map hanya memilih. Klik ruas tepi, atur lebar, pilih map atau ruas tujuan, lalu Sambungkan. Klik garis sambungan/penanda portal untuk Edit atau Hapus; perubahan disimpan atomik. Garis sambungan lurus atau berbelok mengikuti sumbu U/V isometrik. Seret untuk pan, roda mouse untuk zoom. |
+| Alt + M | Editor sambungan spasial (modal terpisah 95% layar). Klik map hanya memilih. Klik ruas tepi, atur lebar, pilih map atau ruas tujuan, lalu Sambungkan. Klik garis sambungan/penanda portal untuk Edit atau Hapus; perubahan disimpan atomik. Garis sambungan mengikuti sumbu U/V; setiap map menempati blok 98×98 petak dengan celah 8 petak. Drag blok berisi map untuk pindah/tukar; tombol tengah untuk pan, roda mouse untuk zoom. Susunan blok tersimpan dalam proyek JSON. |
 | P / ikon portal | Pilih ruas di kontur lalu hubungkan ke ruas di map lain. |
 | G / ikon Ghost | Karakter transparan, melewati batas map; matikan untuk kembali ke posisi valid terdekat. |
 | Shift + S | Ekspor proyek lengkap JSON. |
@@ -164,7 +164,7 @@ Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketik
 | `js/world/session.js` | Snapshot sesi tab tanpa gambar bitmap. |
 | `js/world/project.js` | Validasi, ekspor/impor, dan migrasi format lama; menyimpan paket karakter asli. |
 | `js/world/ui.js` | Daftar peta dan dialog shortcut/proyek. |
-| `js/world/layout.js` | Layout spasial map dan endpoint portal; translasi tanpa mengubah geometri asli. |
+| `js/world/layout.js` | Grid blok isometrik berukuran maksimum generator, penempatan slot, rute portal pada sumbu U/V. |
 | `js/world/graph.js` | Modal graf mandiri, pan/zoom dan editor portal. |
 | `js/world/graph-editor.js` | Snap kontur, pilihan ruas bebas, ukuran portal dan koordinat grid asli. |
 | `js/main.js` | Integrasi modul, kamera, ukuran kanvas, dan lifecycle dunia. |

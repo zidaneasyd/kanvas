@@ -2,7 +2,7 @@
 
 // Model dunia tidak bergantung pada Canvas, kamera, maupun sumber sprite.
 const WorldMaps = (() => {
-  const MAX_MAPS = 200, MAX_LINKS = 2000;
+  const MAX_MAPS = 200, MAX_LINKS = 2000, MAX_BOARD = Math.ceil(Math.sqrt(MAX_MAPS+1));
   const copy = value => JSON.parse(JSON.stringify(value));
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
   const key = (u,v) => u+','+v;
@@ -96,7 +96,7 @@ const WorldMaps = (() => {
   }
 
   function createStore() {
-    let maps=[],links=[];
+    let maps=[],links=[],graphSlots=[];
     const all=()=>maps.slice();
     const get=id=>maps.find(m=>m.id===id)||null;
     function find(points) {
@@ -151,16 +151,37 @@ const WorldMaps = (() => {
     }
     function unlink(id) { links=links.filter(l=>l.id!==id); }
     function remove(id) {
+      graphSlots=graphSlots.filter(s=>s.mapId!==id);
       maps=maps.filter(m=>m.id!==id);
       links=links.filter(l=>l.a.mapId!==id&&l.b.mapId!==id);
     }
-    function snapshot() { return copy({maps,links}); }
+    const validSlot=(u,v)=>Number.isInteger(u)&&Number.isInteger(v)&&u>=0&&v>=0&&u<MAX_BOARD&&v<MAX_BOARD;
+    function setGraphSlots(slots) {
+      if(!Array.isArray(slots)||slots.length>MAX_MAPS)throw new Error('Susunan blok tidak valid.');
+      const ids=new Set(),cells=new Set(),next=[];
+      for(const s of slots) {
+        if(!s||!get(s.mapId)||ids.has(s.mapId)||!validSlot(s.u,s.v)||cells.has(key(s.u,s.v)))
+          throw new Error('Posisi blok tidak valid atau bertumpuk.');
+        ids.add(s.mapId);cells.add(key(s.u,s.v));next.push({mapId:s.mapId,u:s.u,v:s.v});
+      }
+      graphSlots=next;
+    }
+    function moveGraphSlot(mapId,u,v) {
+      if(!validSlot(u,v))throw new Error('Blok tujuan tidak valid.');
+      const from=graphSlots.find(s=>s.mapId===mapId);
+      if(!from)throw new Error('Map belum menempati blok.');
+      if(from.u===u&&from.v===v)return false;
+      const other=graphSlots.find(s=>s.u===u&&s.v===v);
+      if(other){other.u=from.u;other.v=from.v;}
+      from.u=u;from.v=v;return true;
+    }
+    function snapshot() { return copy({maps,links,graphSlots}); }
     function replace(data) {
       if(!Array.isArray(data?.maps)||!Array.isArray(data?.links)||data.maps.length>MAX_MAPS||
           data.links.length>MAX_LINKS) throw new Error('Daftar peta atau portal tidak valid.');
-      const previous={maps,links};
+      const previous={maps,links,graphSlots};
       try {
-        maps=[]; links=[];
+        maps=[]; links=[];graphSlots=[];
         const shapes=new Set();
         for (const m of data.maps) {
           if(typeof m?.id!=='string'||!m.id||m.id.length>100||get(m.id)||!validContour(m.polygon))
@@ -174,9 +195,10 @@ const WorldMaps = (() => {
           if(!l||typeof l.id!=='string') throw new Error('Portal tidak valid.');
           link(l.a,l.b,l.id);
         }
-      } catch(error) { maps=previous.maps;links=previous.links;throw error; }
+        setGraphSlots(data.graphSlots===undefined?[]:data.graphSlots);
+      } catch(error) { maps=previous.maps;links=previous.links;graphSlots=previous.graphSlots;throw error; }
     }
-    return {all,get,find,capture,portals,link,updateLink,unlink,remove,snapshot,replace,allLinks};
+    return {all,get,find,capture,portals,link,updateLink,unlink,remove,snapshot,replace,allLinks,graphSlots:()=>copy(graphSlots),setGraphSlots,moveGraphSlot};
   }
   return {createStore,validContour,signature,idOf,edges,project,segmentAt,validSegment,overlap,inward,length};
 })();

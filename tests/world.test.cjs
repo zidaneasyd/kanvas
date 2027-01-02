@@ -132,3 +132,32 @@ test('edit pair atomik menjaga ID dan menolak overlap portal lain',()=>{
   assert.equal(w.portals(b.id).length,0);assert.equal(w.portals(c.id).length,2);
   assert.equal(w.allLinks()[1].id,q.id);
 });
+
+test('penempatan blok tervalidasi dan swap/pindah tersimpan tanpa mengubah map/portal',()=>{
+  const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
+  const l=w.link({mapId:a.id,segment:[6,1,6,3]},{mapId:b.id,segment:[10,11,10,13]});
+  w.setGraphSlots([{mapId:a.id,u:0,v:0},{mapId:b.id,u:1,v:0}]);
+  const before=plain(w.snapshot());
+  assert.throws(()=>w.setGraphSlots([{mapId:a.id,u:0,v:0},{mapId:b.id,u:0,v:0}]),/bertumpuk/);
+  assert.throws(()=>w.setGraphSlots([{mapId:a.id,u:99,v:0}]),/tidak valid/);
+  assert.deepEqual(plain(w.snapshot()),before);
+  assert.equal(w.moveGraphSlot(a.id,1,0),true);
+  assert.deepEqual(plain(w.graphSlots()),[{mapId:a.id,u:1,v:0},{mapId:b.id,u:0,v:0}]);
+  assert.equal(w.moveGraphSlot(a.id,1,1),true);
+  assert.equal(w.moveGraphSlot(a.id,1,1),false);
+  const saved=w.snapshot();assert.deepEqual(plain(saved.maps),before.maps);assert.deepEqual(plain(saved.links),before.links);
+  const restored=Maps.createStore();restored.replace(saved);assert.deepEqual(plain(restored.snapshot()),plain(saved));
+  restored.remove(a.id);assert.equal(restored.graphSlots().length,1);assert.equal(restored.allLinks().length,0);
+  const bad={...saved,graphSlots:saved.graphSlots.map(s=>({...s,u:0,v:0}))};
+  assert.throws(()=>w.replace(bad),/bertumpuk/);assert.deepEqual(plain(w.snapshot()),plain(saved));
+});
+
+test('proyek v3 membawa posisi blok dan proyek lama tetap dapat dibuka',()=>{
+  const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
+  w.setGraphSlots([{mapId:a.id,u:1,v:1},{mapId:b.id,u:0,v:1}]);
+  const data=Project.build(w,{polygon:null,mapId:null},null);
+  const parsed=Project.parse(plain(data));
+  assert.deepEqual(plain(parsed.world.graphSlots()),plain(w.graphSlots()));
+  const old=plain(data);delete old.graphSlots;
+  assert.deepEqual(plain(Project.parse(old).world.graphSlots()),[]);
+});

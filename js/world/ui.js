@@ -1,9 +1,9 @@
 'use strict';
 
-function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,exportProject,importProject,stopPlayer,notify,portalChanged}) {
+function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,exportProject,importProject,stopPlayer,notify,portalChanged,graphChanged}) {
   const byId=id=>document.getElementById(id);
   const dialog=byId('mapDialog'), list=byId('mapList');
-  const graph=createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged});
+  const graph=createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphChanged});
   const heading=byId('mapDialogTitle'), mapsButton=byId('mapsBtn'), count=byId('mapsCount');
   const shortcuts=byId('shortcutDialog'), actions=byId('mapActions'), errorLine=byId('mapError');
   let destination=null;

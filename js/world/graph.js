@@ -1,6 +1,6 @@
 'use strict';
 
-function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged}) {
+function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphChanged}) {
   const byId=id=>document.getElementById(id);
   const dialog=byId('graphDialog'),canvas=byId('graphCanvas'),select=byId('graphSelect');
   const summary=byId('graphSummary'),ctx=canvas.getContext('2d');
@@ -22,7 +22,15 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged}) {
     if(!dialog.open||!layout||!width||!height)return;
     ctx.clearRect(0,0,width,height);
     if(!layout.maps.length)return;
-    // Lines first, then silhouettes, then the actual portal segments.
+    // Equal-sized isometric blocks behind the actual map silhouettes.
+    for(const block of layout.blocks) {
+      const from=drag?.moved&&drag.mapId&&drag.mapId===block.mapId;
+      const to=drag?.moved&&drag.mapId&&drag.target?.u===block.u&&drag.target?.v===block.v;
+      trace(block.points);ctx.closePath();
+      ctx.fillStyle=to?'#70bdff38':from?'#fbbf7230':block.mapId?'#71859a20':'#71859a0c';ctx.fill();
+      ctx.strokeStyle=to?'#70bdff':from?'#fbbf72':'#71859a48';ctx.lineWidth=to||from?1.8:1;ctx.stroke();
+    }
+    // Connections, silhouettes and their actual portal segments.
     for(const link of layout.links) {
       if(link.id===editingId)continue;
       const highlighted=link.id===selectedLink||link.id===hoverLink;
@@ -70,6 +78,12 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged}) {
       }
       const p=screen(e.point);
       ctx.beginPath();ctx.arc(...p,2.2,0,Math.PI*2);ctx.fillStyle='#70bdff';ctx.fill();
+    }
+    if(drag?.moved&&drag.mapId&&drag.target) {
+      const m=layout.maps.find(m=>m.id===drag.mapId);
+      const delta=WorldLayout.project([(drag.target.u-m.slot.u)*layout.pitch,(drag.target.v-m.slot.v)*layout.pitch]);
+      trace(m.points.map(([x,y])=>[x+delta[0],y+delta[1]]));ctx.closePath();
+      ctx.strokeStyle='#e4f2ff';ctx.lineWidth=2;ctx.stroke();
     }
     if(draftPath){trace(draftPath);ctx.strokeStyle='#fbbf72';ctx.lineWidth=1.5;ctx.stroke();}
     if(hover) {
@@ -219,14 +233,21 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged}) {
   widthInput.oninput=changeWidth;
   widthInput.onchange=()=>{changeWidth();widthInput.value=String(portalWidth);};
   linkSelect.onchange=()=>selectLink(linkSelect.value);
-  function refresh(force=false) {
+  function refresh(force=false,keepView=false) {
     if(!dialog.open)return;
     const store=getStore(),maps=store.all(),links=store.allLinks(),active=getActiveId();
-    const key=JSON.stringify([maps,links,active]);
+    const slots=store.graphSlots();
+    const key=JSON.stringify([maps,links,active,slots]);
     if(!force&&signature===key){render();return;}
-    signature=key;layout=WorldLayout.layout(maps,links,active);
+    layout=WorldLayout.layout(maps,links,active,slots);
+    if(JSON.stringify(slots)!==JSON.stringify(layout.slots)) {
+      store.setGraphSlots(layout.slots);
+      graphChanged();
+    }
+    signature=JSON.stringify([maps,links,active,layout.slots]);
     if(source||target)cancelDraft();
     summary.textContent=maps.length?maps.length+' peta · '+links.length+' sambungan':'Belum ada peta tersimpan.';
+    byId('graphBlockInfo').textContent=maps.length?layout.blockSize+' × '+layout.blockSize+' petak/blok · celah '+layout.gutter+' petak':'';
     const old=selected;
     select.replaceChildren();
     for(const m of layout.maps) {
@@ -240,7 +261,7 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged}) {
     }
     if(!record(selectedLink))selectedLink=null;
     choose(maps.some(m=>m.id===old)?old:active||layout.maps[0]?.id);
-    resize();fit();updateDraft();
+    resize();if(!keepView)fit();updateDraft();
   }
   function show() {
     stopPlayer();
@@ -254,11 +275,33 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged}) {
   }
   const point=e=>{const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
   const worldPoint=e=>{const [x,y]=point(e);return [(x-ox)/scale,(y-oy)/scale];};
-  const edgeAt=e=>layout?GraphPortal.snap(getStore(),layout,worldPoint(e),9/scale):null;
-  const linkAt=e=>layout?GraphPortal.pickLink(layout,worldPoint(e),7/scale):null;
+  function mapUnderPointer(e) {
+    const id=blockAt(e)?.mapId;
+    const m=id&&layout.maps.find(m=>m.id===id);
+    return m&&WorldLayout.contains(m.points,...worldPoint(e))?m:null;
+  }
+  function edgeAt(e) {
+    if(!layout)return null;
+    // Preserve readable hit areas at overview zoom without mistaking a tiny
+    // map's interior for a contour click.
+    const m=mapUnderPointer(e),tolerance=9/scale;
+    if(!m)return GraphPortal.snap(getStore(),layout,worldPoint(e),tolerance);
+    const uv=m.points.map(WorldLayout.unproject),xs=uv.map(p=>p[0]),ys=uv.map(p=>p[1]);
+    const span=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));
+    return GraphPortal.snap(getStore(),layout,worldPoint(e),Math.min(tolerance,Math.max(0.25,span*0.25)),m.id);
+  }
+  const linkAt=e=>layout?GraphPortal.pickLink(layout,worldPoint(e),mapUnderPointer(e)?Math.min(7/scale,1.8):7/scale):null;
+  function blockAt(e) {
+    if(!layout?.boardSize)return null;
+    const [x,y]=WorldLayout.unproject(worldPoint(e)),u=Math.floor(x/layout.pitch),v=Math.floor(y/layout.pitch);
+    if(u<0||v<0||u>=layout.boardSize||v>=layout.boardSize||
+        x-u*layout.pitch>layout.blockSize||y-v*layout.pitch>layout.blockSize)return null;
+    return layout.blocks[v*layout.boardSize+u];
+  }
   canvas.addEventListener('pointerdown',e=>{
     if(e.button!==0&&e.button!==1||drag)return;
-    const [x,y]=point(e);drag={id:e.pointerId,x,y,startX:x,startY:y,moved:false,button:e.button};
+    const [x,y]=point(e),block=e.button===0&&!source?blockAt(e):null;
+    drag={id:e.pointerId,x,y,startX:x,startY:y,moved:false,button:e.button,mapId:block?.mapId||null,target:null};
     canvas.setPointerCapture?.(e.pointerId);canvas.classList.add('drag');e.preventDefault();
   });
   canvas.addEventListener('pointermove',e=>{
@@ -266,18 +309,33 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged}) {
     if(drag.id!==e.pointerId)return;
     const [x,y]=point(e);
     if(Math.hypot(x-drag.startX,y-drag.startY)>4)drag.moved=true;
-    if(drag.moved){hover=hoverLink=null;ox+=x-drag.x;oy+=y-drag.y;render();}drag.x=x;drag.y=y;
+    if(drag.moved){
+      hover=hoverLink=null;
+      if(drag.mapId){drag.target=blockAt(e);}
+      else{ox+=x-drag.x;oy+=y-drag.y;}
+      render();
+    }
+    drag.x=x;drag.y=y;
   });
   function end(e,canceled=false) {
     if(drag?.id!==e.pointerId)return;
     const was=drag;drag=null;canvas.classList.remove('drag');
     if(canvas.hasPointerCapture?.(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+    if(was.moved&&was.mapId) {
+      const destination=!canceled?blockAt(e):null;
+      if(destination&&getStore().moveGraphSlot(was.mapId,destination.u,destination.v)){
+        message=destination.mapId?'Blok peta ditukar.':'Peta dipindahkan ke blok kosong.';
+        selected=was.mapId;refresh(true,true);graphChanged();
+      } else render();
+      return;
+    }
     if(!canceled&&!was.moved&&was.button===0) {
       const wire=source?null:linkAt(e);if(wire){selectLink(wire);return;}
       const edge=edgeAt(e);
       if(edge){clickEdge(edge);return;}
       const m=layout.maps.find(m=>WorldLayout.contains(m.points,...worldPoint(e)));
-      if(m)selectTarget(m.id);else if(!source)selectLink(null);
+      const mapId=m?.id||blockAt(e)?.mapId;
+      if(mapId)selectTarget(mapId);else if(!source)selectLink(null);
     }
   }
   canvas.addEventListener('pointerup',e=>end(e));

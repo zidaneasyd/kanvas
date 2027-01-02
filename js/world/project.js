@@ -45,7 +45,7 @@ const WorldProject = (() => {
     if(p.version!==version||p.mode!==mode||!p.state||typeof p.state!=='object')
       throw new Error('Versi projek tidak didukung.');
     const world=WorldMaps.createStore();
-    world.replace({maps:p.maps,links:p.links});
+    world.replace({maps:p.maps,links:p.links,graphSlots:p.graphSlots});
     const s=p.state;
     if(s.polygon!==null&&!WorldMaps.validContour(s.polygon)) throw new Error('Kontur aktif tidak valid.');
     if(s.mapId!=null&&(!world.get(s.mapId)||!s.polygon||
