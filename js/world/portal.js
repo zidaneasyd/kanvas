@@ -44,6 +44,23 @@ const WorldPortal = (() => {
     const margin=CharacterCollision.radius;
     const inside=t=>t>=lo+margin-1e-6&&t<=hi-margin+1e-6;
     if(Math.abs(distance(pose))<=margin+0.03&&inside(along(pose)))return true;
+    // Pada sprint, cek lintasan collision aktual, bukan garis pintas
+    // antara posisi awal/akhir yang dapat memotong sudut dinding.
+    if(!pose.ghost&&pose.path?.length>1) {
+      for(let i=1;i<pose.path.length;i++) {
+        const start=pose.path[i-1],end=pose.path[i];
+        let from=0,to=1;
+        const clip=(a,b,min,max)=>{
+          const delta=b-a;
+          if(Math.abs(delta)<1e-8)return a>=min&&a<=max;
+          const t0=(min-a)/delta,t1=(max-a)/delta;
+          from=Math.max(from,Math.min(t0,t1));to=Math.min(to,Math.max(t0,t1));
+          return from<=to;
+        };
+        if(clip(distance(start),distance(end),-margin-0.03,margin+0.03)&&
+            clip(along(start),along(end),lo+margin-1e-6,hi-margin+1e-6))return true;
+      }
+    }
     if(previous&&pose.ghost) {
       const a=distance(previous), b=distance(pose);
       if(a*b<=0&&Math.abs(a-b)>1e-8) {

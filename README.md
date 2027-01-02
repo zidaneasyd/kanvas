@@ -21,7 +21,7 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 ## Karakter
 
 1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.
-2. Gunakan **WASD** atau **tombol panah**. Tekan dua tombol untuk arah diagonal. Kecepatan di bidang peta tetap 5 petak/detik. Saat menyentuh dinding, karakter bisa bergeser mengikuti sisinya. Batas berlaku pada grid penuh dan potongan.
+2. Gunakan **WASD** atau **tombol panah**. Tekan dua tombol untuk arah diagonal. Kecepatan normal di bidang peta 5 petak/detik. Tahan **X** sambil bergerak untuk sprint 30 petak/detik (6×); lepaskan X untuk kembali ke kecepatan normal. Saat menyentuh dinding, karakter bisa bergeser mengikuti sisinya. Batas berlaku pada grid penuh dan potongan.
 3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 100%. Tekan lagi untuk memulihkan posisi dan zoom kamera manual sebelumnya. **H** atau ikon tapak menampilkan batas tabrakan lingkaran berdiameter ¾ petak (elips 2:1 pada layar).
 
 Contoh format JSON minimal
@@ -95,7 +95,8 @@ Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON 
 | Shortcut / kontrol | Fungsi |
 | --- | --- |
 | M | Tampilkan/sembunyikan minimap. |
-| Ikon peta | Daftar map tersimpan; pilih untuk membuka dan auto-cut. |
+| Ikon peta | Daftar map tersimpan tanpa panel per baris atau border; ikon pensil untuk rename, ikon tong sampah untuk menghapus setelah persetujuan. Pilih map untuk membuka dan auto-cut. |
+| Tahan X | Sprint 6× sambil menggunakan WASD/panah; kembali normal ketika dilepas. |
 | Shift + M / ikon tambah | Simpan map aktif tanpa mengubah tampilannya. |
 | Alt + M | Editor sambungan spasial (modal 95% layar) dengan ikon tanpa border atau latar terpisah. Klik map hanya memilih; ikon pensil membuka rename. Klik tepi, atur lebar, pilih map/ruas tujuan, lalu ikon centang. Klik garis atau penanda portal untuk menampilkan ikon edit/hapus. Setiap map menempati blok isometrik 98×98 dengan celah 8 petak; seret blok untuk pindah/tukar, tombol tengah untuk pan, roda mouse untuk zoom. Sambungan menghubungkan titik tengah dan dapat berbelok mengikuti sumbu U/V. Nama, ID, sambungan dan slot tersimpan; zoom/pan tidak berubah saat edit. |
 | P / ikon portal | Pilih ruas di kontur lalu hubungkan ke ruas di map lain. |
@@ -121,7 +122,7 @@ Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ul
 
 ## Minimap
 
-Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat, dengan jarak 8 px dari tepi bawah (ditambah safe-area perangkat). Ukuran kanvas maksimal 220 × 160 CSS px, responsif terhadap layar. Tekan **M** untuk menyembunyikan atau menampilkan minimap beserta ikonnya; preferensi disimpan bersama proyek dan sesi. Saat tersembunyi, minimap tidak dirender. Siluet seluruh kontur digambar tanpa border dan dengan isian semi-transparan; tidak ada panel latar. Panah biru menunjukkan posisi dan arah hadap karakter (termasuk delapan arah isometrik). Frame putih tipis 1 CSS px menunjukkan area layar kamera aktual.
+Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat, dengan jarak 8 px dari tepi bawah (ditambah safe-area perangkat). Ukuran kanvas maksimal 330 × 240 CSS px, responsif terhadap layar. Tekan **M** untuk menyembunyikan atau menampilkan minimap beserta ikonnya; preferensi disimpan bersama proyek dan sesi. Saat tersembunyi, minimap tidak dirender. Siluet seluruh kontur digambar tanpa border dan dengan isian semi-transparan; tidak ada panel latar. Panah biru menunjukkan posisi dan arah hadap karakter (termasuk delapan arah isometrik). Frame putih tipis 1 CSS px menunjukkan area layar kamera aktual.
 
 Skala minimap mengikuti seluruh map, bukan zoom/pan kamera utama. Frame bergerak dan berubah ukuran sesuai pan, zoom, follow, reset dan resize. Jika viewport lebih besar dari area minimap, frame dipotong pada tepi minimap; jika kamera berada seluruhnya di luar area minimap, frame tidak terlihat. Minimap tetap aktif dalam mode potong. Kanvas minimap tidak menangkap input mouse/touch.
 

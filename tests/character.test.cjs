@@ -123,6 +123,39 @@ test('delapan arah dari WASD dan panah menjaga kecepatan dunia dan proyeksi 2:1'
   }
 });
 
+test('X sprint enam kali pada delapan arah, lepas kembali normal dan X sendiri diam',()=>{
+  for(const keys of ['s','sd','d','wd','w','wa','a','sa']) {
+    const player=createPlayer(()=>{});
+    player.setMap([[-20,-20],[21,-20],[21,21],[-20,21]],()=>true);
+    player.setAppearance({});
+    const start=player.update(0);
+    player.keyChange('X',true,0);
+    assert.equal(player.update(100).running,false);
+    for(const key of keys)player.keyChange(key,true,100);
+    const sprint=player.update(200);
+    assert.ok(Math.abs(Math.hypot(sprint.u-start.u,sprint.v-start.v)-3)<1e-8);
+    player.keyChange('x',false,200);
+    const normal=player.update(300);
+    assert.ok(Math.abs(Math.hypot(normal.u-sprint.u,normal.v-sprint.v)-0.5)<1e-8);
+    player.keyChange('x',true,300);player.stop();
+    assert.equal(player.update(400).running,false);
+  }
+});
+
+test('pergantian sprint di tengah frame memakai kecepatan masing-masing interval dan sprint tidak tembus celah',()=>{
+  const player=createPlayer(()=>{}),contains=(u,v)=>u!==1;
+  player.setMap([[-4,-4],[5,-4],[5,5],[-4,5]],contains);
+  player.setAppearance({});player.restore({u:-2.5,v:.5});
+  player.keyChange('s',true,0);player.keyChange('d',true,0);
+  player.keyChange('x',true,50);player.keyChange('x',false,100);
+  const moved=player.update(150);
+  assert.ok(Math.abs(moved.u+0.5)<1e-8);assert.equal(moved.v,.5);
+  player.keyChange('x',true,150);
+  const wall=player.update(250);
+  assert.ok(Math.abs(wall.u-(1-collision.radius))<1e-7);assertCircleInside(wall,contains);
+  assert.equal(player.update(350).running,false);
+});
+
 test('spawn memilih petak valid terdekat dan tombol ganda tidak menggandakan gerak', () => {
   const player = createPlayer(() => {});
   player.setMap([[-4,-4],[5,-4],[5,5],[-4,5]], (u,v) => u===1 && v===0);

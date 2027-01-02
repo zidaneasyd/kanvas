@@ -2,25 +2,26 @@
 
 // Arah masukan berada di layar. Kecepatan dihitung dalam petak dunia per detik.
 function createCharacterController(requestDraw) {
-  const speed = 5;
+  const speed = 5, sprintSpeed = 30;
   const keys = new Set();
   const bindings = {
     w:'up', arrowup:'up', s:'down', arrowdown:'down',
-    a:'left', arrowleft:'left', d:'right', arrowright:'right'
+    a:'left', arrowleft:'left', d:'right', arrowright:'right', x:'sprint'
   };
   let appearance, position, contains, motion, previousTime, mapPoints;
-  let ghost=false, paused=false;
+  let ghost=false, paused=false, travelPath=[];
   let facing = {x:0, y:1}, side=1, animationKey=null, animationStart=0;
   function resetAnimation() { animationKey=null;animationStart=0; }
 
   function stop() {
-    keys.clear();
+    keys.clear();travelPath=[];
     motion = null;
     previousTime = null;
   }
 
   function setMap(points, inside, preserveInput=false) {
     if(!preserveInput){stop();paused=false;}
+    travelPath=[];
     contains = inside;
     mapPoints = points;
     position = points ? CharacterCollision.spawn(points, inside) : null;
@@ -38,14 +39,18 @@ function createCharacterController(requestDraw) {
     if (paused || !motion) return false;
     const elapsed = Math.max(0, Math.min(100, time-previousTime));
     previousTime = Math.max(time, previousTime);
-    const distance=speed*elapsed/1000;
+    const distance=(keys.has('x')?sprintSpeed:speed)*elapsed/1000;
     let travel;
     if(ghost && distance>1e-8) {
       position.u+=motion.du*distance;
       position.v+=motion.dv*distance;
       travel={x:Math.sign(motion.du-motion.dv),y:Math.sign(motion.du+motion.dv)};
     } else {
-      travel=CharacterCollision.advance(position,motion,distance,contains);
+      // Simpan langkah sprint yang benar-benar ditempuh, termasuk sliding.
+      // Portal sempit dapat terlewati seluruhnya di antara dua frame.
+      const record=keys.has('x')||travelPath.length?point=>travelPath.push({...point}):undefined;
+      if(record&&!travelPath.length)record(position);
+      travel=CharacterCollision.advance(position,motion,distance,contains,record);
     }
     if (travel) { facing=travel;if(travel.x)side=travel.x; }
     return Boolean(travel);
@@ -96,7 +101,8 @@ function createCharacterController(requestDraw) {
       }
       visual=CharacterAnimation.sample(appearance.pack,selection,time-animationStart);
     }
-    return {...position,facing,running,appearance,ghost,visual,intent:motion?{du:motion.du,dv:motion.dv}:null};
+    const path=travelPath;travelPath=[];
+    return {...position,facing,running,appearance,ghost,visual,path,intent:motion?{du:motion.du,dv:motion.dv}:null};
   }
 
   function setGhost(active) {

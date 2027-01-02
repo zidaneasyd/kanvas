@@ -68,7 +68,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
     stroke(){miniFrames.at(-1).portals.push({points:miniPath.slice(),width:this.lineWidth,style:this.strokeStyle});}
   };
   Object.assign(elements.minimap,{getContext:()=>miniCtx,
-    getBoundingClientRect:()=>({width:Math.min(220,width*0.4),height:Math.min(160,height*0.27)})});
+    getBoundingClientRect:()=>({width:Math.min(330,width*0.6),height:Math.min(240,height*0.405)})});
   const graphFrames=[],resizeObservers=new Map();
   let graphWidth=width*0.95,graphHeight=height*0.85;
   let graphPath=[];
@@ -91,7 +91,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
   })});
   const env = vm.createContext({
     document: {getElementById: id => elements[id], addEventListener: listen,body:{appendChild(){}},
-      createElement: () => makeElement()},
+      createElement: () => makeElement(),createElementNS: () => makeElement()},
     Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},
     window: {addEventListener: listen,sessionStorage:storage}, performance: {now: () => now},
     matchMedia: query => ({matches:query.includes('prefers-reduced-motion')&&Boolean(options.reducedMotion),addEventListener() {}}), ResizeObserver: class { constructor(fn){this.fn=fn;} observe(el){resizeObservers.set(el,this.fn);} },
@@ -596,6 +596,42 @@ test('portal fade out lalu fade in, dua tombol tetap ditahan dan kamera follow t
   assert.ok(!pending());
 });
 
+test('sprint X tetap melewati portal sempit saat sliding dan bertahan melintasi fade',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link],player:{u:5.625-1e-8,v:.7,facing:{x:0,y:1}}}));
+  const a=loadApp(900,600,storage);
+  a.tick(1);press(a.events,'x');press(a.events,'s');a.tick(101);
+  assert.ok(a.hasTimer(240));assert.equal(storage.snapshot().state.mapId,'A');
+  a.tick(341);a.fireTimer(240);
+  assert.equal(storage.snapshot().state.mapId,'B');
+  const spawn=storage.snapshot().state.player;
+  a.tick(391);a.events.pagehide();
+  const sprint=storage.snapshot().state.player;
+  assert.ok(Math.abs(Math.hypot(sprint.u-spawn.u,sprint.v-spawn.v)-1.5)<1e-6);
+  a.events.keyup({key:'x',preventDefault(){}});a.tick(491);a.events.pagehide();
+  const normal=storage.snapshot().state.player;
+  assert.ok(Math.abs(Math.hypot(normal.u-sprint.u,normal.v-sprint.v)-.5)<1e-6);
+});
+
+test('daftar map memakai ikon dan meminta persetujuan sebelum menghapus map dan portal terkait',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link]})),a=loadApp(900,600,storage),e=a.elements;
+  a.tick(1);e.mapsBtn.onclick();
+  const row=e.mapList.children[1];
+  assert.equal(row.children[1].title,'Ubah nama B');assert.equal(row.children[1].children.length,1);
+  assert.equal(row.children[2].title,'Hapus B');assert.equal(row.children[2].children.length,1);
+  row.children[2].onclick();
+  assert.equal(e.mapDeleteDialog.open,true);assert.match(e.mapDeleteText.textContent,/B.*portal/);
+  assert.equal(storage.snapshot().maps.length,2);assert.deepEqual(storage.snapshot().links,[link]);
+  e.mapDeleteCancel.onclick();assert.equal(e.mapDeleteDialog.open,false);
+  assert.equal(storage.snapshot().maps.length,2);
+  row.children[2].onclick();e.mapDeleteConfirm.onclick();
+  assert.equal(e.mapDeleteDialog.open,false);
+  assert.equal(e.mapDialog.open,true);assert.equal(e.mapList.children.length,1);
+  assert.deepEqual(storage.snapshot().maps.map(m=>m.id),['A']);
+  assert.equal(storage.snapshot().links.length,0);assert.equal(storage.snapshot().state.mapId,'A');
+});
+
 test('nama map muncul singkat saat portal selesai, bukan saat restore atau fade keluar',()=>{
   const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
   const project=fixture({links:[link],player:{u:5.4,v:3,facing:{x:1,y:1}}});
@@ -869,8 +905,8 @@ test('M menyembunyikan seluruh minimap tanpa menghentikan gerakan, saat ditampil
   const storage=memoryStorage(fixture());
   const {elements:e,tick,events,miniFrames,sprites}=loadApp(900,600,storage);
   tick(1);
-  assert.equal(e.minimap.width,220);
-  assert.equal(e.minimap.height,160);
+  assert.equal(e.minimap.width,330);
+  assert.equal(e.minimap.height,240);
   const initial=miniFrames.at(-1),count=miniFrames.length;
   press(events,'d');tick(101);
   press(events,'m');

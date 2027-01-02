@@ -114,13 +114,31 @@
 <div id="mapEntry" role="status" aria-live="polite" hidden></div>
 <dialog id="mapDialog" aria-labelledby="mapDialogTitle">
   <section class="world-dialog-content">
-    <header><h2 id="mapDialogTitle">Peta tersimpan</h2><button id="mapClose" aria-label="Tutup">×</button></header>
-    <div id="mapActions">
-      <div class="world-action-row"><button id="mapGraphBtn">Sambungan (Alt+M)</button><button id="captureMapBtn">+ Simpan peta</button></div>
-      <div class="world-action-row"><button id="exportProjectBtn">Ekspor JSON</button><button id="importProjectBtn">Impor JSON</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
-    </div>
+    <header>
+      <h2 id="mapDialogTitle">Peta tersimpan</h2>
+      <div class="map-tools">
+        <div id="mapActions">
+          <button id="mapGraphBtn" title="Sambungan (Alt+M)" aria-label="Sambungan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 14h6v6h-6zM10 7h7v7M14 17H7v-7"/></svg></button>
+          <button id="captureMapBtn" title="Simpan peta (Shift+M)" aria-label="Simpan peta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg></button>
+          <button id="exportProjectBtn" title="Ekspor JSON" aria-label="Ekspor JSON"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg></button>
+          <button id="importProjectBtn" title="Impor JSON" aria-label="Impor JSON"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M4 16v5h16v-5"/></svg></button>
+          <input id="projectFile" type="file" accept=".json,application/json" hidden>
+        </div>
+        <button id="mapClose" title="Tutup" aria-label="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+    </header>
     <p id="mapError" role="alert" hidden></p>
     <div id="mapList"></div>
+  </section>
+</dialog>
+<dialog id="mapDeleteDialog" aria-labelledby="mapDeleteTitle" aria-describedby="mapDeleteText">
+  <section class="map-delete-content">
+    <h2 id="mapDeleteTitle">Hapus map?</h2>
+    <p id="mapDeleteText"></p>
+    <div class="map-delete-actions">
+      <button id="mapDeleteCancel" title="Batal" aria-label="Batal" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button id="mapDeleteConfirm" title="Hapus map" aria-label="Hapus map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></button>
+    </div>
   </section>
 </dialog>
 <dialog id="graphDialog" aria-labelledby="graphTitle">
@@ -153,6 +171,7 @@
     <header><h2 id="shortcutTitle">Shortcut</h2><button id="shortcutClose" aria-label="Tutup">×</button></header>
     <dl class="shortcut-list">
       <dt>WASD / Panah</dt><dd>Gerak delapan arah</dd>
+      <dt>Tahan X</dt><dd>Sprint 6× lebih cepat</dd>
       <dt>C</dt><dd>Kamera follow 100%</dd><dt>H</dt><dd>Collision lingkaran</dd>
       <dt>G</dt><dd>Ghost</dd><dt>0</dt><dd>Reset kamera</dd>
       <dt>M</dt><dd>Tampilkan/sembunyikan minimap</dd><dt>Shift + M</dt><dd>Simpan peta</dd>

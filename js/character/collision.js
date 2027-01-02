@@ -135,7 +135,7 @@ const CharacterCollision = (() => {
 
   const sign = n => Math.abs(n)<epsilon ? 0 : Math.sign(n);
 
-  function advance(position, motion, distance, contains) {
+  function advance(position, motion, distance, contains, onStep) {
     let {du,dv} = motion;
     const length = Math.hypot(du,dv);
     if (length <= epsilon || distance <= epsilon) return null;
@@ -149,6 +149,7 @@ const CharacterCollision = (() => {
       if (step > epsilon) {
         position.u += du*step;
         position.v += dv*step;
+        onStep?.(position);
         facing = {x:sign(du-dv), y:sign(du+dv)};
       }
       if (!hit) break;
