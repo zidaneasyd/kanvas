@@ -1,26 +1,60 @@
 'use strict';
 
-// Visual bawaan karakter pada skala 1×: alas 0,5 × 0,5 petak,
-// tinggi 64 px. Titik kaki berada di tengah alas seperti aset JSON.
-function createDefaultCharacter(camera) {
-  const half=0.25,heightPx=64;
-  const bottom=[[-half,-half],[half,-half],[half,half],[-half,half]].map(p=>camera.project(...p));
-  const top=bottom.map(([x,y])=>[x,y-heightPx]);
-  const all=[...top,...bottom];
-  const left=Math.floor(Math.min(...all.map(p=>p[0]))),right=Math.ceil(Math.max(...all.map(p=>p[0])));
-  const upper=Math.floor(Math.min(...all.map(p=>p[1]))),lower=Math.ceil(Math.max(...all.map(p=>p[1])));
-  const image=document.createElement('canvas');
-  image.width=right-left;image.height=lower-upper;
-  const ctx=image.getContext('2d');
-  const faces=[
-    {color:'#50545a',points:[bottom[3],bottom[2],top[2],top[3]]},
-    {color:'#686d73',points:[bottom[1],bottom[2],top[2],top[1]]},
-    {color:'#92979d',points:top}
-  ];
-  for(const {color,points} of faces) {
-    ctx.beginPath();
-    points.forEach(([x,y],i)=>{if(i)ctx.lineTo(x-left,y-upper);else ctx.moveTo(x-left,y-upper);});
-    ctx.closePath();ctx.fillStyle=color;ctx.fill();
-  }
-  return {name:'Karakter bawaan',image,footX:-left,footY:-upper,mirrorWithFacing:false};
+// Manekin bawaan: data piksel ditanam langsung, palet monokrom mengikuti
+// warna UI Kanvas. Parser dan anchor sama dengan sprite JSON unggahan.
+function createDefaultCharacter() {
+  return readCharacterAsset({
+    "name": "MANEKIN",
+    "palette": {
+      "1": "#dedede",
+      "2": "#202020",
+      "3": "#bbbbbb",
+      "4": "#3b3b3b",
+      "5": "#777777",
+      "6": "#aaaaaa"
+    },
+    "rows": [
+      "........2222222.......",
+      ".......233111112......",
+      "......23111111112.....",
+      ".....2311111111112....",
+      ".....2311111111112....",
+      "....233311111111112...",
+      "....233311111111112...",
+      "....233311111111112...",
+      "....233311111111112...",
+      "....233311111111112...",
+      "....253311111111112...",
+      ".....25331111111132...",
+      "......233311111112....",
+      ".......25311111132....",
+      ".......2223111132.....",
+      "....22232422222222....",
+      "...2112332444423212...",
+      "..211152113222314312..",
+      "..211142111111111232..",
+      "..255242111113111252..",
+      ".2331323311113111232..",
+      ".2311263333444433232..",
+      "24413225332311123252..",
+      "23442..22251111524432.",
+      "23112..25533333125312.",
+      "23132..22241111225312.",
+      "2312..233114444122514.",
+      "24412.22243111132.2432",
+      "2311323312411132322132",
+      "2314323111233323122152",
+      "2553223111322231122532",
+      ".222.231112.233112.22.",
+      ".....244132.253342....",
+      ".....23142...22412....",
+      "....234432..233442....",
+      "....231132..233132....",
+      "....23132...233132....",
+      "....24432....23142....",
+      "...251152....245132...",
+      "...231112....2333112..",
+      "...222222....2222222.."
+    ]
+  });
 }

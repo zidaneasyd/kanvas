@@ -1,39 +1,42 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const {createHash}=require('node:crypto');
 const {createDefaultCharacter,WorldSprite}=vm.runInNewContext(
-  ['character/default.js','world/sprites.js'].map(file=>fs.readFileSync(path.join(__dirname,'../js',file),'utf8')).join('\n')+
+  ['character/analysis.js','character/asset.js','character/default.js','world/sprites.js'].map(file=>fs.readFileSync(path.join(__dirname,'../js',file),'utf8')).join('\n')+
   '\n({createDefaultCharacter,WorldSprite})',{document:{createElement(){
-    const faces=[];let points;
-    return {faces,getContext:()=>({
-      beginPath(){points=[];},moveTo(x,y){points.push([x,y]);},lineTo(x,y){points.push([x,y]);},
-      closePath(){},fill(){faces.push({points,style:this.fillStyle});}
+    const pixels=[];
+    return {pixels,getContext:()=>({
+      fillRect(x,y,w,h){pixels.push({x,y,w,h,color:this.fillStyle});}
     })};
   }}});
-const plain=x=>JSON.parse(JSON.stringify(x));
-const camera=(zoom,ox=0,oy=0)=>({zoom,project:(u,v)=>[(u-v)*32,(u+v)*16],screen:(u,v)=>[ox+(u-v)*32*zoom,oy+(u+v)*16*zoom]});
+const camera=(zoom,ox=0,oy=0)=>({zoom,screen:(u,v)=>[ox+(u-v)*32*zoom,oy+(u+v)*16*zoom]});
 
-test('visual karakter bawaan beralas setengah petak, tinggi 64 px dan anchor di pusat alas',()=>{
-  const frame=createDefaultCharacter(camera(2,200,150));
-  assert.equal(frame.image.width,32);assert.equal(frame.image.height,80);
-  assert.equal(frame.footX,16);assert.equal(frame.footY,72);
-  assert.equal(frame.mirrorWithFacing,false);
-  assert.deepEqual(plain(frame.image.faces.map(f=>f.points)),[
-    [[0,72],[16,80],[16,16],[0,8]],
-    [[32,72],[16,80],[16,16],[32,8]],
-    [[16,0],[32,8],[16,16],[0,8]]
-  ]);
+test('manekin bawaan mempertahankan semua piksel sumber pada 1x dan memakai palet UI',()=>{
+  const frame=createDefaultCharacter();
+  assert.equal(frame.name,'MANEKIN');
+  assert.equal(frame.image.width,22);assert.equal(frame.image.height,41);
+  assert.equal(frame.footX,11.5);assert.equal(frame.footY,41);
+  assert.equal(frame.image.pixels.length,616);
+  const symbols={'#dedede':'1','#202020':'2','#bbbbbb':'3','#3b3b3b':'4','#777777':'5','#aaaaaa':'6'};
+  const rows=Array.from({length:41},()=>Array(22).fill('.'));
+  for(const {x,y,w,h,color} of frame.image.pixels){
+    assert.equal(w,1);assert.equal(h,1);assert.ok(symbols[color]);
+    rows[y][x]=symbols[color];
+  }
+  const hash=createHash('sha256').update(rows.map(row=>row.join('')).join('\n')).digest('hex');
+  assert.equal(hash,'3850bef4cb51be052adab136d0435ff118b6a90ece95c35299b8c60e4c4bb25c');
 });
 
-test('frame bawaan memakai transform sprite umum, termasuk elevasi dan opacity',()=>{
-  const frame=createDefaultCharacter(camera(1));
+test('frame manekin memakai transform sprite umum, termasuk elevasi, mirror dan opacity',()=>{
+  const frame=createDefaultCharacter();
   let call=null;
   const ctx={save(){},restore(){},translate(x,y){this.origin=[x,y];},scale(x){this.mirrored=x===-1;},
     drawImage(...args){call={args,origin:this.origin,mirrored:this.mirrored,smooth:this.imageSmoothingEnabled,alpha:this.globalAlpha};}};
-  WorldSprite.draw(ctx,camera(2,100,50),{u:3.5,v:3.5},frame,{elevationPx:8,opacity:0.48});
+  WorldSprite.draw(ctx,camera(2,100,50),{u:3.5,v:3.5},frame,{elevationPx:8,opacity:0.48,mirror:true});
   assert.equal(call.args[0],frame.image);
-  assert.deepEqual(call.args.slice(1),[-32,-144,64,160]);
+  assert.deepEqual(call.args.slice(1),[-23,-82,44,82]);
   assert.deepEqual(call.origin,[100,258]);
-  assert.equal(call.mirrored,undefined);
+  assert.equal(call.mirrored,true);
   assert.equal(call.smooth,false);assert.equal(call.alpha,0.48);
 });

@@ -22,9 +22,9 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 
 ### Karakter bawaan
 
-Tanpa unggahan JSON, karakter memakai visual balok isometrik abu-abu dengan alas 0,5 × 0,5 petak dan tinggi 64 px pada zoom 100%. Frame Canvas transparan dibuat sekali pada skala 1× dengan anchor alas (16, 72). Karakter muncul pada petak valid terdekat dari pusat map, menggunakan kontrol, collision, sliding, kamera follow, minimap, portal, Ghost dan elevasi yang sama dengan karakter JSON.
+Tanpa unggahan JSON, karakter memakai sprite manekin 22 × 41 piksel pada skala asli 1× dengan palet abu-abu tema Kanvas. Data piksel ditanam langsung di `js/character/default.js` dan dirasterisasi sekali melalui pembaca sprite JSON, dengan anchor kaki (11,5; 41). Manekin statis mengikuti arah hadap kiri/kanan dengan mirror, seperti sprite statis unggahan. Karakter muncul pada petak valid terdekat dari pusat map, menggunakan kontrol, collision, sliding, kamera follow, minimap, portal, Ghost dan elevasi yang sama dengan karakter JSON.
 
-Unggahan JSON mengganti visual karakter yang sama, bukan membuat karakter atau objek kedua. Visual bawaan tidak ikut diserialisasi; proyek dengan `character: null` otomatis menggunakan balok. Inspektor sprite hanya tersedia untuk aset JSON yang diunggah.
+Unggahan JSON mengganti visual karakter yang sama, bukan membuat karakter atau objek kedua. Visual bawaan tidak ikut diserialisasi; proyek dengan `character: null` otomatis menggunakan manekin. Inspektor sprite hanya tersedia untuk aset JSON yang diunggah.
 
 ### Eksperimen elevasi (branch `elevasion`)
 

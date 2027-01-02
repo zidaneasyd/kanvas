@@ -44,10 +44,9 @@ function loadApp(width = 900, height = 600, storage, options={}) {
     getAttribute(name) { return this[name]; },
     classList:{add(){},remove(){}},
     getContext(){
-      const canvas=this;let path;
-      return {fillRect(){},beginPath(){path=[];},moveTo(x,y){path.push([x,y]);},
-        lineTo(x,y){path.push([x,y]);},closePath(){},stroke(){},
-        fill(){(canvas.nativeFaces??=[]).push({style:this.fillStyle,points:path.slice()});}};
+      const canvas=this;
+      return {fillRect(x,y,w,h){(canvas.pixels??=[]).push({x,y,w,h,color:this.fillStyle});},
+        beginPath(){},moveTo(){},lineTo(){},closePath(){},stroke(){},fill(){}};
     }
   });
   for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) {
@@ -1562,20 +1561,20 @@ test('beberapa perpindahan draft disimpan bersama hanya setelah overlap terakhir
 });
 
 
-test('karakter bawaan muncul setelah map dibuat, mengikuti zoom/cut dengan frame 32x80 yang dicache',()=>{
+test('karakter bawaan muncul setelah map dibuat, mengikuti zoom/cut dengan frame manekin 22x41 yang dicache',()=>{
   const a=loadApp();a.tick(1);assert.equal(a.sprites.length,0);
   a.elements.polygon.onclick();a.tick(2);
   assert.equal(a.sprites.length,1);
   const sprite=a.sprites[0],image=sprite.args[0],zoom=Number(a.elements.level.value.replace('%',''))/100;
-  assert.equal(image.width,32);assert.equal(image.height,80);assert.equal(image.nativeFaces.length,3);
+  assert.equal(image.width,22);assert.equal(image.height,41);assert.equal(image.pixels.length,616);
   assert.equal(sprite.smooth,false);assert.equal(sprite.alpha,1);
-  assert.ok(Math.abs(sprite.args[2]+72*zoom)<1);
-  assert.ok(Math.abs(sprite.args[4]-80*zoom)<1);
+  assert.ok(Math.abs(sprite.args[2]+41*zoom)<1);
+  assert.ok(Math.abs(sprite.args[4]-41*zoom)<1);
   a.elements.cut.onclick();a.tick(3);assert.equal(a.sprites[0].args[0],image);
   a.elements.in.onclick();a.tick(4);
   const z=Number(a.elements.level.value.replace('%',''))/100,after=a.sprites[0];
   assert.equal(after.args[0],image);
-  assert.ok(Math.abs(after.args[4]-80*z)<1);
+  assert.ok(Math.abs(after.args[4]-41*z)<1);
   a.elements.newMap.onclick();a.tick(5);assert.equal(a.sprites[0].args[0],image);
 });
 
@@ -1583,13 +1582,13 @@ test('karakter bawaan bisa bergerak, mengikuti kamera, dan memakai collision seb
   const project=fixture();project.character=null;
   const storage=memoryStorage(project),a=loadApp(900,600,storage),e=a.elements;
   a.tick(1);
-  assert.equal(a.sprites.length,1);assert.ok(a.sprites[0].args[0].nativeFaces);
+  assert.equal(a.sprites.length,1);assert.equal(a.sprites[0].args[0].pixels.length,616);
   assert.equal(e.inspect.disabled,true);
   for(const key of ['follow','footprint','ghostBtn','jumpMode'])assert.equal(e[key].disabled,false);
   const before=a.sprites[0].center;
   press(a.events,'a');a.tick(101);
   assert.ok(a.sprites[0].center[0]<before[0]);
-  assert.equal(a.sprites[0].flip,false);
+  assert.equal(a.sprites[0].flip,true);
   for(let time=201;time<=1601&&a.pending();time+=100)a.tick(time);
   a.events.keyup({key:'a',preventDefault(){}});a.tick(1610);a.events.pagehide();
   const {u,v}=storage.snapshot().state.player;
@@ -1601,14 +1600,14 @@ test('karakter bawaan bisa bergerak, mengikuti kamera, dan memakai collision seb
 test('unggah JSON mengganti satu-satunya visual karakter tanpa mengubah posisi, termasuk setelah reload',async()=>{
   const project=fixture({player:{u:1.5,v:2.5,elevation:2,facing:{x:-1,y:0}}});project.character=null;
   const storage=memoryStorage(project),a=loadApp(900,600,storage);
-  a.tick(1);assert.equal(a.sprites.length,1);assert.ok(a.sprites[0].args[0].nativeFaces);
+  a.tick(1);assert.equal(a.sprites.length,1);assert.equal(a.sprites[0].args[0].pixels.length,616);
   const before=storage.snapshot().state.player;
   await uploadCharacter(a.elements,pixelAsset);a.tick(2);
-  assert.equal(a.sprites.length,1);assert.equal(a.sprites[0].args[0].nativeFaces,undefined);
+  assert.equal(a.sprites.length,1);assert.equal(a.sprites[0].args[0].pixels.length,3);
   assert.equal(a.elements.inspect.disabled,false);assert.deepEqual(storage.snapshot().state.player,before);
   assert.deepEqual(storage.snapshot().character,pixelAsset);
   const b=loadApp(900,600,storage);b.tick(3);
-  assert.equal(b.sprites.length,1);assert.equal(b.sprites[0].args[0].nativeFaces,undefined);
+  assert.equal(b.sprites.length,1);assert.equal(b.sprites[0].args[0].pixels.length,3);
   assert.deepEqual(storage.snapshot().state.player,before);
 });
 

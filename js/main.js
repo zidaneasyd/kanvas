@@ -134,7 +134,7 @@
   animation.onclick=()=>setAnimating(!animating);
 
   const upload=byId('upload');
-  const defaultAppearance=createDefaultCharacter(camera);
+  const defaultAppearance=createDefaultCharacter();
   const inspector=createCharacterInspector(byId('inspect'),byId('spriteInspector'),byId('inspectPreview'),
     Object.fromEntries(['name','dimensions','bounds','pixels','center','centroid','foot','silhouette',
       'anatomy','regions','palette','swatches','frame','frameLabel','frameSummary','anchor','anchorLabel','close'].map(key=>[key,byId('inspect'+key[0].toUpperCase()+key.slice(1))])));
