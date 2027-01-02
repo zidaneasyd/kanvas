@@ -1,5 +1,10 @@
 """Tes integrasi pull Git (remote bare lokal, tanpa jaringan GitHub)."""
 import json
+import os
+import re
+import socket
+import sys
+import time
 import subprocess
 import tempfile
 import threading
@@ -126,6 +131,7 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertIn(f'data-pull-token="{server.PULL_TOKEN}"', body)
             self.assertIn('id="gitPull" hidden', body)
+            self.assertIn('id="serverStop" hidden', body)
             self.assertEqual(self.request(method="GET")[0], 404)
             pull.assert_not_called()
 
@@ -161,6 +167,72 @@ class EndpointTests(unittest.TestCase):
             code, body = self.request(headers=self.valid_headers())
             self.assertEqual(code, 409)
             self.assertEqual(json.loads(body), {"ok": False, "message": "Pull gagal."})
+
+
+    def test_stop_rejects_invalid_origin_token_and_existing_pull(self):
+        good = self.valid_headers()
+        for headers in ({}, {**good, "Origin": "https://outside.invalid"},
+                        {**good, "Host": "outside.invalid"},
+                        {**good, "X-Kanvas-Pull-Token": "incorrect"}):
+            self.assertEqual(self.request("/__server_stop", headers=headers)[0], 403)
+        self.assertEqual(self.request("/__server_stop", method="GET")[0], 404)
+        self.assertEqual(self.request("/__server_stop", headers=good, data=b"stop")[0], 400)
+        server.PULL_LOCK.acquire()
+        try:
+            self.assertEqual(self.request("/__server_stop", headers=good)[0], 409)
+        finally:
+            server.PULL_LOCK.release()
+        self.assertTrue(self.thread.is_alive())
+
+    def test_stop_replies_and_terminates_server_loop_without_running_git(self):
+        with patch.object(server, "pull_current_branch") as pull:
+            code, body = self.request("/__server_stop", headers=self.valid_headers())
+            self.assertEqual(code, 200)
+            self.assertTrue(json.loads(body)["ok"])
+            self.thread.join(timeout=3)
+            self.assertFalse(self.thread.is_alive())
+            pull.assert_not_called()
+
+
+class LauncherTests(unittest.TestCase):
+    def test_background_launcher_process_stops_and_releases_port(self):
+        root = Path(__file__).resolve().parents[1]
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        origin = f"http://127.0.0.1:{port}"
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(os.environ, TEMP=temp, TMP=temp, TMPDIR=temp)
+            process = subprocess.Popen(
+                [sys.executable, "-B", str(root / "Mulai.pyw"), str(port), "--no-browser"],
+                cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                deadline=time.monotonic()+8
+                html=None
+                while time.monotonic()<deadline and process.poll() is None:
+                    try:
+                        with urlopen(origin + "/", timeout=0.5) as res:
+                            html=res.read().decode()
+                        break
+                    except OSError:
+                        time.sleep(0.05)
+                self.assertIsNotNone(html, "launcher tidak membuka server")
+                token=re.search(r'data-pull-token="([^"]+)"',html).group(1)
+                req=Request(origin+"/__server_stop", method="POST",
+                            headers={"Origin":origin,"X-Kanvas-Pull-Token":token})
+                with urlopen(req,timeout=3) as res:
+                    self.assertTrue(json.loads(res.read())["ok"])
+                self.assertEqual(process.wait(timeout=5),0)
+                with self.assertRaises(OSError):
+                    urlopen(origin + "/", timeout=0.5)
+                self.assertTrue(list(Path(temp).glob("kanvas-server-*.log")))
+                # Listener dapat digunakan kembali oleh server lain.
+                with server.ThreadingHTTPServer(("127.0.0.1",port),server.Handler):
+                    pass
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=5)
 
 
 if __name__ == "__main__":

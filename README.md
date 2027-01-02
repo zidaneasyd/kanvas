@@ -6,15 +6,17 @@ Grid isometrik interaktif dengan generator poligon dan kontrol karakter. Branch 
 
 Buka `index.html` langsung dari folder proyek. Simpan folder `css` dan `js` di sampingnya. Tidak ada dependensi yang perlu dipasang untuk menjalankan halaman.
 
-Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows atau `python3 server.py` dengan Python 3.9+. Server lokal menggunakan port 8000 secara bawaan.
+Untuk memuat ulang otomatis saat kode berubah, klik ganda `Mulai.pyw` pada Windows (Python 3.9+ dengan asosiasi file Python Windows) untuk membuka Kanvas **tanpa jendela CMD**. Server lokal tetap berjalan di 127.0.0.1:8000. Log mode tanpa konsol disimpan di folder temporer sistem (`kanvas-server-*.log`), bukan di repository. Jika `.pyw` belum diasosiasikan dengan Python, buka menggunakan `pythonw.exe` atau gunakan `Mulai.bat` sebagai cadangan. Di sistem lain, jalankan `python3 server.py`.
+
+Untuk menghentikan server, klik ikon power di toolbar kanan atas, lalu konfirmasi. Server berhenti secara normal tanpa menutup halaman Kanvas; pull dan auto-reload berhenti. Stop tidak dijalankan ketika pull masih berlangsung. Membuka kembali server dilakukan melalui launcher, bukan halaman yang sudah offline.
 
 ### Git pull dari Kanvas
 
-Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.bat` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
+Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.pyw`, `Mulai.bat` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
 
 Pull ditolak jika ada perubahan staged/unstaged atau file untracked yang tidak diabaikan Git, HEAD detached, upstream belum diatur, atau branch divergen. Git harus tersedia di PATH dan autentikasi remote sudah siap (tanpa prompt interaktif dari server). Tidak ada push, checkout, reset, stash, force pull, atau pilihan perintah lain melalui UI. Operasi itu tetap dilakukan lewat terminal. Endpoint pull hanya menerima request POST dari origin server lokal dengan token sesi server, dan hanya satu pull dapat berjalan sekaligus.
 
-Jika pembaruan mengubah `server.py`, hentikan server lalu jalankan kembali `Mulai.bat` agar perubahan backend aktif. Ikon tidak tersedia ketika membuka HTML langsung tanpa server.
+Jika pembaruan mengubah `server.py`, hentikan server lalu jalankan kembali launcher agar perubahan backend aktif. Ikon tidak tersedia ketika membuka HTML langsung tanpa server.
 
 ## Karakter
 
@@ -119,7 +121,7 @@ Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ul
 
 ## Minimap
 
-Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat. Ukuran kanvas 2× dari versi sebelumnya (maksimal 440 × 320 CSS px, responsif terhadap layar). Tekan **M** untuk menyembunyikan atau menampilkan minimap beserta ikonnya; preferensi disimpan bersama proyek dan sesi. Saat tersembunyi, minimap tidak dirender. Siluet seluruh kontur digambar tanpa border dan dengan isian semi-transparan; tidak ada panel latar. Panah biru menunjukkan posisi dan arah hadap karakter (termasuk delapan arah isometrik). Frame putih tipis 1 CSS px menunjukkan area layar kamera aktual.
+Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat, dengan jarak 8 px dari tepi bawah (ditambah safe-area perangkat). Ukuran kanvas 2× dari versi sebelumnya (maksimal 440 × 320 CSS px, responsif terhadap layar). Tekan **M** untuk menyembunyikan atau menampilkan minimap beserta ikonnya; preferensi disimpan bersama proyek dan sesi. Saat tersembunyi, minimap tidak dirender. Siluet seluruh kontur digambar tanpa border dan dengan isian semi-transparan; tidak ada panel latar. Panah biru menunjukkan posisi dan arah hadap karakter (termasuk delapan arah isometrik). Frame putih tipis 1 CSS px menunjukkan area layar kamera aktual.
 
 Skala minimap mengikuti seluruh map, bukan zoom/pan kamera utama. Frame bergerak dan berubah ukuran sesuai pan, zoom, follow, reset dan resize. Jika viewport lebih besar dari area minimap, frame dipotong pada tepi minimap; jika kamera berada seluruhnya di luar area minimap, frame tidak terlihat. Minimap tetap aktif dalam mode potong. Kanvas minimap tidak menangkap input mouse/touch.
 

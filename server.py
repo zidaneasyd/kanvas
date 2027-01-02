@@ -1,11 +1,14 @@
 """Jalankan dengan python3 server.py atau python3 server.py 9000."""
 import argparse
+from contextlib import redirect_stdout, redirect_stderr
+import hashlib
 import json
 import os
 import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import webbrowser
 from threading import Lock, Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +22,7 @@ TYPES = {".html", ".css", ".js", ".mjs", ".json", ".svg", ".png", ".jpg",
 SKIP = {"node_modules", "venv"}
 PULL_TOKEN = secrets.token_urlsafe(32)
 PULL_LOCK = Lock()
+BACKGROUND = False
 
 
 class PullError(Exception):
@@ -27,8 +31,10 @@ class PullError(Exception):
 
 def git(*args, timeout=15):
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "Never"}
+    flags = subprocess.CREATE_NO_WINDOW if BACKGROUND and sys.platform == "win32" else 0
     return subprocess.run(["git", *args], cwd=ROOT, env=env, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace", timeout=timeout)
+                          text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                          creationflags=flags)
 
 
 def pull_current_branch():
@@ -94,8 +100,9 @@ RELOAD = """
 (() => {
   const {version: initial, pullToken} = document.currentScript.dataset;
   const button = document.getElementById('gitPull');
+  const stopButton = document.getElementById('serverStop');
   const status = document.getElementById('gitPullStatus');
-  let pulling = false, hideTimer;
+  let pulling = false, stopping = false, stopped = false, hideTimer;
   function show(message, persistent = false) {
     if (!status) return;
     clearTimeout(hideTimer);
@@ -106,9 +113,10 @@ RELOAD = """
   if (button && pullToken) {
     button.hidden = false;
     button.addEventListener('click', async () => {
-      if (pulling) return;
+      if (pulling || stopping || stopped) return;
       pulling = true;
       button.disabled = true;
+      if (stopButton) stopButton.disabled = true;
       button.setAttribute('aria-busy', 'true');
       show('Pull branch aktif…', true);
       try {
@@ -129,20 +137,50 @@ RELOAD = """
       }
       pulling = false;
       button.disabled = false;
+      if (stopButton) stopButton.disabled = false;
       button.setAttribute('aria-busy', 'false');
     });
   }
+  if (stopButton && pullToken) {
+    stopButton.hidden = false;
+    stopButton.addEventListener('click', async () => {
+      if (pulling || stopping || stopped) return;
+      if (!window.confirm('Hentikan server lokal? Halaman Kanvas tetap terbuka.')) return;
+      stopping = true;
+      stopButton.disabled = true;
+      if (button) button.disabled = true;
+      stopButton.setAttribute('aria-busy', 'true');
+      show('Menghentikan server…', true);
+      try {
+        const response = await fetch('/__server_stop', {
+          method: 'POST', headers: {'X-Kanvas-Pull-Token': pullToken},
+          credentials: 'same-origin', cache: 'no-store'
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.message || 'Gagal menghentikan server.');
+        stopped = true;
+        show('Server berhenti. Jalankan Mulai.pyw untuk membuka kembali.', true);
+      } catch (error) {
+        show(error.message || 'Server lokal tidak dapat dihubungi.');
+        stopButton.disabled = false;
+        if (button) button.disabled = false;
+      }
+      stopping = false;
+      stopButton.setAttribute('aria-busy', 'false');
+    });
+  }
   async function check() {
+    if (stopped) return;
     try {
-      if (!pulling) {
+      if (!pulling && !stopping) {
         const response = await fetch('/__version', {cache: 'no-store'});
-        if (response.ok && await response.text() !== initial && !pulling) {
+        if (response.ok && await response.text() !== initial && !pulling && !stopping && !stopped) {
           location.reload();
           return;
         }
       }
     } catch {}
-    setTimeout(check, 700);
+    if (!stopped) setTimeout(check, 700);
   }
   setTimeout(check, 700);
 })();
@@ -151,8 +189,8 @@ RELOAD = """
 
 
 def stamp():
-    import hashlib
-    return hashlib.sha256(json.dumps(version()).encode()).hexdigest()
+    # Restart server mengganti token, sehingga tab lama ikut memuat sesi kontrol baru.
+    return hashlib.sha256((PULL_TOKEN + json.dumps(version())).encode()).hexdigest()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -161,8 +199,8 @@ class Handler(BaseHTTPRequestHandler):
             url = unquote(urlsplit(self.path).path)
             if url == "/__version":
                 # Jangan reload di tengah git pull (checkout file belum selesai).
-                if PULL_LOCK.locked():
-                    return self.reply(b"Pull sedang berjalan", "text/plain", 503)
+                if PULL_LOCK.locked() or getattr(self.server, "stopping", False):
+                    return self.reply(b"Kontrol server sedang berjalan", "text/plain", 503)
                 return self.reply(stamp().encode(), "text/plain")
             path = (ROOT / (url.lstrip("/") or "index.html")).resolve()
             if not path.is_relative_to(ROOT) or not allowed(path) or not path.is_file():
@@ -179,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
-        if self.path != "/__git_pull":
+        if self.path not in ("/__git_pull", "/__server_stop"):
             return self.send_error(404)
         # Tolak situs luar (termasuk DNS rebinding) dan request tanpa token
         # yang hanya disediakan melalui halaman server lokal.
@@ -188,12 +226,18 @@ class Handler(BaseHTTPRequestHandler):
         if (self.client_address[0] != "127.0.0.1" or host not in origins or
                 self.headers.get("Origin") != f"http://{host}" or
                 not secrets.compare_digest(self.headers.get("X-Kanvas-Pull-Token", "").encode("utf-8"), PULL_TOKEN.encode("ascii"))):
-            return self.json_reply({"ok": False, "message": "Pull hanya diizinkan dari halaman server lokal."}, 403)
+            return self.json_reply({"ok": False, "message": "Kontrol server hanya diizinkan dari halaman server lokal."}, 403)
         if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
-            return self.json_reply({"ok": False, "message": "Request pull tidak valid."}, 400)
+            return self.json_reply({"ok": False, "message": "Request kontrol server tidak valid."}, 400)
         if not PULL_LOCK.acquire(blocking=False):
             return self.json_reply({"ok": False, "message": "Pull sedang berjalan. Tunggu sampai selesai."}, 409)
+        stop_requested = False
         try:
+            if getattr(self.server, "stopping", False):
+                return self.json_reply({"ok": False, "message": "Server sedang dihentikan."}, 409)
+            if self.path == "/__server_stop":
+                self.server.stopping = stop_requested = True
+                return self.json_reply({"ok": True, "message": "Server berhenti."})
             try:
                 result = pull_current_branch()
             except PullError as error:
@@ -201,6 +245,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.json_reply(result)
         finally:
             PULL_LOCK.release()
+            if stop_requested:
+                # Handler memakai thread terpisah dari serve_forever.
+                # Jawab browser dahulu, baru hentikan listener secara normal.
+                self.server.shutdown()
 
     def json_reply(self, result, status=200):
         return self.reply(json.dumps(result).encode(), "application/json; charset=utf-8", status)
@@ -240,17 +288,47 @@ def open_canvas(url):
         print(f"Buka {url} secara manual.", flush=True)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("port", nargs="?", type=int, default=8000)
-    parser.add_argument("--no-browser", action="store_true", help="Tanpa membuka browser")
-    args = parser.parse_args()
+def run_server(args):
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
-        print(f"Kanvas: {url} | Ctrl+C untuk berhenti", flush=True)
+        print(f"Kanvas: {url} | Klik ikon power untuk berhenti", flush=True)
         if not args.no_browser:
             Thread(target=open_canvas, args=(url,), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        print("Server Kanvas berhenti.", flush=True)
+
+
+def main():
+    global BACKGROUND
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("port", nargs="?", type=int, default=8000)
+    parser.add_argument("--no-browser", action="store_true", help="Tanpa membuka browser")
+    parser.add_argument("--background", action="store_true", help="Mode tanpa konsol (Mulai.pyw)")
+    args = parser.parse_args()
+    BACKGROUND = args.background
+    if not BACKGROUND:
+        run_server(args)
+        return
+    # pythonw tidak memiliki stdout/stderr; arahkan log keluar repository
+    # supaya log tidak membuat working tree Git kotor.
+    log_id = hashlib.sha256(str(ROOT).encode("utf-8")).hexdigest()[:12]
+    log_path = Path(tempfile.gettempdir()) / f"kanvas-server-{log_id}.log"
+    try:
+        with log_path.open("a", encoding="utf-8", errors="replace", buffering=1) as log:
+            with redirect_stdout(log), redirect_stderr(log):
+                run_server(args)
+    except OSError as error:
+        message = f"Server Kanvas tidak dapat dimulai. Periksa apakah port {args.port} sudah digunakan.\n{error}"
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, message, "Kanvas", 0x10)
+        else:
+            print(message, file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+if __name__ == "__main__":
+    main()
