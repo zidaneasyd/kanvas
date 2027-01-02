@@ -126,3 +126,23 @@ test('layer minimap dapat disembunyikan secara independen tanpa redraw untuk per
   assert.deepEqual(plain(minimap.snapshot()),{frame:true,character:true,portals:true});
   assert.deepEqual(draws.at(-1),{fills:2,frame:1,portals:0});
 });
+
+test('minimap tersembunyi melewati draw, map dan perubahan ukuran tetap benar setelah ditampilkan lagi',()=>{
+  const c=makeCamera(),draws=[];
+  let width=440,height=320;
+  const ctx={setTransform(){},clearRect(){draws.push(1);},
+    beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){},strokeRect(){},stroke(){}};
+  const canvas={getContext:()=>ctx,getBoundingClientRect:()=>({width,height})};
+  const minimap=createMinimap(canvas,c);
+  const pose={u:0,v:0,facing:{x:1,y:0}};
+  minimap.setMap(shape);minimap.draw(pose);
+  assert.equal(draws.length,1);
+  minimap.setVisible(false);assert.equal(canvas.hidden,true);
+  width=240;height=180;c.width=300;c.height=400;
+  minimap.setMap([[0,0],[5,0],[5,5],[0,5]]);
+  minimap.setPortals([{segment:[5,1,5,3]}]);minimap.draw(pose);
+  assert.equal(canvas.hidden,true);assert.equal(draws.length,1);
+  minimap.setVisible(true);minimap.draw(pose);
+  assert.equal(canvas.hidden,false);assert.equal(draws.length,2);
+  assert.equal(canvas.width,480);assert.equal(canvas.height,360);
+});

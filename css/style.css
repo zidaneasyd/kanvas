@@ -114,17 +114,19 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
   padding: 6px 9px; border-radius: 4px; background: #222; color: #ddd;
   font: 12px/1.4 system-ui; z-index: 3; pointer-events: none; }
 #gitPullStatus[hidden] { display: none }
-/* Overlay minimap: ikon horizontal di atas kanvas, tanpa panel/border. */
+/* Overlay minimap: ikon vertikal di kiri dengan perataan tengah, tanpa panel/border. */
 #minimapPanel { position: fixed; right: calc(12px + env(safe-area-inset-right));
-  bottom: calc(38px + env(safe-area-inset-bottom)); width: min(220px, 40vw);
-  display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+  bottom: calc(38px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: row; align-items: center; gap: 3px;
   z-index: 1; pointer-events: none; }
 #minimapPanel[hidden], #minimap[hidden] { display: none }
-#minimapTools { display: flex; justify-content: flex-end; gap: 2px; pointer-events: none; }
-#minimapTools button { width: 26px; flex: 0 1 26px; min-width: 20px;
+#minimapTools { display: flex; flex: none; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; pointer-events: none; }
+#minimapTools button { width: 26px; flex: none;
   height: 26px; pointer-events: auto; }
 #minimapTools button svg { width: 15px; height: 15px; }
 #minimapTools button[aria-pressed=true] { color: #70bdff; }
 #minimapTools button:disabled { color: #777; }
-#minimap { display: block; width: 100%; height: min(160px, 27vh);
+#minimap { display: block; width: min(440px, 80vw, calc(100vw - 45px - env(safe-area-inset-right)));
+  height: min(320px, 54vh);
   pointer-events: none; border: 0; background: transparent; }

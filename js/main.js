@@ -52,7 +52,7 @@
   const followLabel='Ikuti karakter pada zoom '+Math.round(camera.followZoom*100)+'%';
   follow.setAttribute('aria-label',followLabel);
   let world=WorldMaps.createStore(),polygon=null,activeMapId=null,rawCharacter=null;
-  let following=false,cropped=false,showFootprint=false,animating=false;
+  let following=false,cropped=false,showFootprint=false,animating=false,minimapShown=true;
   let anchor,fittedCenter,worldUI=null,portalEditor=null;
   let previousPose=null,cooldown=0;
 
@@ -63,6 +63,15 @@
     notice.textContent=message;
     noticeTimer=setTimeout(()=>{notice.textContent='';},3500);
   }
+  function updateMinimapPanel() {
+    byId('minimapPanel').hidden=!polygon||!minimapShown;
+  }
+  function setMinimapShown(shown) {
+    minimapShown=shown!==false;
+    minimap.setVisible(minimapShown);
+    updateMinimapPanel();
+    renderer.requestDraw();changed();
+  }
   function updateControls() {
     follow.disabled=footprint.disabled=ghost.disabled=!player.ready;
     if(!player.ready)following=false;
@@ -71,7 +80,7 @@
     camera.setFollow(following);
     ghost.setAttribute('aria-pressed',String(player.ghost));
     byId('portalTool').disabled=!polygon;
-    byId('minimapPanel').hidden=!polygon;
+    updateMinimapPanel();
     worldUI?.refresh();
   }
   function setFootprint(active) {
@@ -215,7 +224,7 @@
   function snapshot() {
     return WorldProject.build(world,{
       polygon,mapId:activeMapId,cropped,following,ghost:player.ghost,
-      camera:camera.snapshot(),player:player.snapshot(),showFootprint,animating,minimap:minimap.snapshot()
+      camera:camera.snapshot(),player:player.snapshot(),showFootprint,animating,minimap:minimap.snapshot(),minimapVisible:minimapShown
     },rawCharacter);
   }
   function exportProject() {
@@ -241,6 +250,7 @@
       installMap(s.polygon?s.polygon.map(p=>p.slice()):null,{id:s.mapId||null,cutMode:s.cropped,entry:s.player});
       if(s.camera)camera.restore(s.camera);
       setMinimapVisibility(s.minimap);
+      setMinimapShown(s.minimapVisible);
       setFootprint(s.showFootprint===true);
       setAnimating(s.animating===true);
       following=Boolean(s.following&&player.ready);
@@ -304,7 +314,11 @@
         e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return;
     const key=e.key.toLowerCase();
     let action;
-    if(key==='m')action=e.altKey?()=>worldUI.show('graph'):e.shiftKey?()=>capture():()=>worldUI.show();
+    if(key==='m'&&!e.altKey&&!e.shiftKey) {
+      if(polygon){e.preventDefault?.();setMinimapShown(!minimapShown);}
+      return; // Mengatur overlay tidak menghentikan gerakan karakter.
+    }
+    if(key==='m')action=e.altKey?()=>worldUI.show('graph'):()=>capture();
     else if(!e.altKey&&key==='s'&&e.shiftKey)action=exportProject;
     else if(!e.altKey&&(key==='?'||key==='/'&&e.shiftKey))action=worldUI.showShortcuts;
     else if(!e.altKey&&key==='g')action=ghost.onclick;

@@ -65,7 +65,7 @@ function loadApp(width = 900, height = 600, storage) {
     stroke(){miniFrames.at(-1).portals.push({points:miniPath.slice(),width:this.lineWidth,style:this.strokeStyle});}
   };
   Object.assign(elements.minimap,{getContext:()=>miniCtx,
-    getBoundingClientRect:()=>({width:Math.min(220,width*0.4),height:Math.min(160,height*0.27)})});
+    getBoundingClientRect:()=>({width:Math.min(440,width*0.8,width-45),height:Math.min(320,height*0.54)})});
   Object.assign(elements.inspectPreview, {width:280,height:220,getContext:() => ({
     clearRect() {}, strokeRect() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {},
     closePath() {}, stroke() {},
@@ -592,7 +592,7 @@ test('Ghost di UI menembus tepi dan kembali pada posisi valid, shortcut tidak be
   press(events,'g');tick(220);events.pagehide();
   assert.ok(storage.snapshot().state.player.u<6);
   assert.equal(sprites[0].alpha,1);
-  press(events,'m');
+  e.mapsBtn.onclick();
   press(events,'d');
   assert.ok(e.mapDialog.open&&!pending());
 });
@@ -742,4 +742,39 @@ test('tiga ikon layer minimap independen, portal enam strip 2px, preferensi ters
   assert.equal(restored.elements.follow['aria-pressed'],'true');
   assert.equal(restored.elements.ghostBtn['aria-pressed'],'true');
   assert.equal(restored.sprites[0].alpha,0.48);
+});
+
+test('M menyembunyikan seluruh minimap tanpa menghentikan gerakan, saat ditampilkan lagi mengikuti posisi terbaru',()=>{
+  const storage=memoryStorage(fixture());
+  const {elements:e,tick,events,miniFrames,sprites}=loadApp(900,600,storage);
+  tick(1);
+  assert.equal(e.minimap.width,440);
+  assert.equal(e.minimap.height,320);
+  const initial=miniFrames.at(-1),count=miniFrames.length;
+  press(events,'d');tick(101);
+  press(events,'m');
+  assert.equal(e.minimapPanel.hidden,true);
+  assert.equal(e.minimap.hidden,true);
+  assert.equal(e.mapDialog.open,false);
+  const hiddenCount=miniFrames.length;
+  tick(201);events.pagehide();
+  assert.equal(miniFrames.length,hiddenCount);
+  assert.ok(storage.snapshot().state.player.u>3);
+  assert.ok(storage.snapshot().state.player.v<3);
+  assert.equal(sprites.length,1);
+  assert.equal(storage.snapshot().state.minimapVisible,false);
+  events.keyup({key:'d',preventDefault(){}});
+  const restored=loadApp(900,600,storage);restored.tick(1);
+  assert.equal(restored.elements.minimapPanel.hidden,true);
+  assert.equal(restored.miniFrames.length,0);
+  press(restored.events,'m');restored.tick(2);
+  assert.equal(restored.elements.minimapPanel.hidden,false);
+  assert.equal(restored.elements.minimap.hidden,false);
+  assert.notDeepEqual(restored.miniFrames.at(-1).fills[1].points,initial.fills[1].points);
+  assert.equal(restored.miniFrames.at(-1).frame.width,1);
+  restored.events.pagehide();
+  assert.equal(storage.snapshot().state.minimapVisible,true);
+  restored.elements.mapsBtn.onclick();
+  assert.equal(restored.elements.mapDialog.open,true);
+  assert.ok(count>=1);
 });

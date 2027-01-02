@@ -59,7 +59,7 @@ const MinimapGeometry = (() => {
 
 function createMinimap(canvas,camera) {
   const ctx=canvas.getContext('2d');
-  let polygon=null,view=null,layout=null,previous=null;
+  let polygon=null,view=null,layout=null,previous=null,visible=true;
   let portals=[],portalKey='',visibility={frame:true,character:true,portals:true};
   function snapshot(){return {...visibility};}
   function setVisibility(next) {
@@ -74,7 +74,12 @@ function createMinimap(canvas,camera) {
   }
   function setMap(points) {
     polygon=points;view=null;layout=null;previous=null;portals=[];portalKey='';
-    canvas.hidden=!polygon;
+    canvas.hidden=!polygon||!visible;
+  }
+  function setVisible(next) {
+    const shown=next!==false;
+    if(shown!==visible){visible=shown;layout=null;previous=null;}
+    canvas.hidden=!polygon||!visible;
   }
   function trace(points) {
     ctx.beginPath();
@@ -84,7 +89,7 @@ function createMinimap(canvas,camera) {
     ctx.closePath();
   }
   function draw(pose) {
-    if(!polygon)return;
+    if(!polygon||!visible)return;
     const ratio=window.devicePixelRatio||1;
     const stamp=[camera.width,camera.height,ratio];
     if(!layout||stamp.some((n,i)=>n!==layout[i])) {
@@ -125,5 +130,5 @@ function createMinimap(canvas,camera) {
       ctx.fill();
     }
   }
-  return {setMap,setPortals,setVisibility,snapshot,draw};
+  return {setMap,setPortals,setVisibility,setVisible,snapshot,draw};
 }
