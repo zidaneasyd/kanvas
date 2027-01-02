@@ -193,19 +193,34 @@ RELOAD = """
   const button = document.getElementById('gitPull');
   const stopButton = document.getElementById('serverStop');
   const status = document.getElementById('gitPullStatus');
+  const statusText = document.getElementById('gitPullStatusText') || status;
+  const statusClose = document.getElementById('gitPullStatusClose');
   const overlay = document.getElementById('gitPullOverlay');
   const message = document.getElementById('gitPullMessage');
   const progress = document.getElementById('gitPullProgress');
   const elapsed = document.getElementById('gitPullElapsed');
   let pulling = false, stopping = false, stopped = false, reloadPaused = false, hideTimer;
-  let pullStarted = null, elapsedTimer;
-  function show(message, persistent = false) {
+  let pullStarted = null, elapsedTimer, errorVisible = false;
+  function dismissStatus() {
+    clearTimeout(hideTimer);
+    errorVisible = false;
+    if (status) status.hidden = true;
+    if (statusClose) statusClose.hidden = true;
+  }
+  function show(message, persistent = false, isError = false) {
     if (!status) return;
     clearTimeout(hideTimer);
-    status.textContent = message;
+    errorVisible = isError;
+    statusText.textContent = message;
     status.hidden = false;
-    if (!persistent) hideTimer = setTimeout(() => { status.hidden = true; }, 6500);
+    status.setAttribute('data-error', String(isError));
+    if (statusClose) statusClose.hidden = !isError;
+    if (!persistent && !isError) hideTimer = setTimeout(dismissStatus, 6500);
   }
+  function showError(message) {
+    show(message, true, true);
+  }
+  statusClose?.addEventListener('click', dismissStatus);
   function showElapsed() {
     if (elapsed && pullStarted !== null) {
       elapsed.textContent = Math.floor((performance.now() - pullStarted) / 1000) + ' detik';
@@ -281,7 +296,7 @@ RELOAD = """
       return;
     }
     loading(false);
-    show('Server belum kembali. Periksa log atau jalankan Mulai.pyw jika diperlukan.', true);
+    showError('Server belum kembali. Periksa log atau jalankan Mulai.pyw jika diperlukan.');
     pulling = false;
     reloadPaused = false;
     button.disabled = false;
@@ -306,7 +321,8 @@ RELOAD = """
         const result = await readPullResult(response);
         if (!response.ok || !result.ok) throw new Error(result.message || 'Pull gagal.');
         if (result.updated) reloadPaused = Boolean(result.restartBlocked);
-        show(result.message, Boolean(result.restart || result.restartBlocked));
+        if (result.restartBlocked) showError(result.message);
+        else show(result.message, Boolean(result.restart));
         if (result.restart) {
           loading(true, false, 'Pull berhasil. Menunggu server memulai ulang…');
           // Selama proses lama menghentikan listener, versi mengembalikan 503.
@@ -321,7 +337,7 @@ RELOAD = """
           return;
         }
       } catch (error) {
-        show(error.message || 'Server lokal tidak dapat dihubungi.');
+        showError(error.message || 'Server lokal tidak dapat dihubungi.');
       }
       loading(false);
       pulling = false;
@@ -361,9 +377,10 @@ RELOAD = """
   async function check() {
     if (stopped) return;
     try {
-      if (!pulling && !stopping && !reloadPaused) {
+      // Jangan otomatis reload sebelum pengguna sempat membaca dan menutup error.
+      if (!pulling && !stopping && !reloadPaused && !errorVisible) {
         const response = await fetch('/__version', {cache: 'no-store'});
-        if (response.ok && await response.text() !== initial && !pulling && !stopping && !stopped && !reloadPaused) {
+        if (response.ok && await response.text() !== initial && !pulling && !stopping && !stopped && !reloadPaused && !errorVisible) {
           location.reload();
           return;
         }

@@ -130,7 +130,10 @@
     </svg>
   </button>
 </div>
-<output id="gitPullStatus" role="status" hidden></output>
+<div id="gitPullStatus" hidden>
+  <output id="gitPullStatusText" role="status"></output>
+  <button id="gitPullStatusClose" type="button" hidden title="Tutup pesan" aria-label="Tutup pesan error pull"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
 <div id="gitPullOverlay" hidden>
   <div id="gitPullPanel">
     <output id="gitPullMessage" role="status" aria-live="polite">Menarik pembaruan Git…</output>

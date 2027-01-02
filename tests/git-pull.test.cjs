@@ -10,18 +10,20 @@ const script = fs.readFileSync(join(__dirname, '../server.py'), 'utf8')
   .match(/RELOAD = """\n<script>([\s\S]*?)<\/script>/)[1];
 
 function setup({result, statusCode=200, unavailable=false, token='local-token',confirmed=true,versions=[],deferPull=false,streamChunks=null,pauseAt=0}={}) {
-  let click, stopClick, reloads=0, nextTimer=0, confirmations=0, now=0, resolvePull;
+  let click, stopClick, closeClick, reloads=0, nextTimer=0, confirmations=0, now=0, resolvePull;
   const pendingPull=deferPull?new Promise(resolve=>{resolvePull=resolve;}):null;
   const calls=[],timers=new Map();
   const button={hidden:true,disabled:false,addEventListener(type,fn){assert.equal(type,'click');click=fn;},
     setAttribute(key,value){this[key]=value;}};
   const stopButton={hidden:true,disabled:false,addEventListener(type,fn){assert.equal(type,'click');stopClick=fn;},
     setAttribute(key,value){this[key]=value;}};
-  const status={hidden:true,textContent:''};
+  const status={hidden:true,setAttribute(key,value){this[key]=value;}};
+  const statusText={textContent:''};
+  const statusClose={hidden:true,addEventListener(type,fn){assert.equal(type,'click');closeClick=fn;}};
   const overlay={hidden:true,setAttribute(key,value){this[key]=value;}};
   const message={textContent:''},elapsed={textContent:''};
   const progress={setAttribute(key,value){this[key]=value;},removeAttribute(key){delete this[key];}};
-  const elements={gitPull:button,serverStop:stopButton,gitPullOverlay:overlay,gitPullStatus:status,
+  const elements={gitPull:button,serverStop:stopButton,gitPullOverlay:overlay,gitPullStatus:status,gitPullStatusText:statusText,gitPullStatusClose:statusClose,
     gitPullMessage:message,gitPullElapsed:elapsed,gitPullProgress:progress};
   vm.runInNewContext(script,{
     document:{currentScript:{dataset:{version:'initial',pullToken:token}},
@@ -58,7 +60,7 @@ function setup({result, statusCode=200, unavailable=false, token='local-token',c
     assert.ok(found,'timer '+delay);
     timers.delete(found[0]);now+=delay;await found[1].fn();
   }
-  return {button,stopButton,status,overlay,message,progress,elapsed,calls,click,stopClick,fire,
+  return {button,stopButton,status,statusText,statusClose,overlay,message,progress,elapsed,calls,click,stopClick,closeClick,fire,
     completePull:()=>resolvePull?.(),hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),
     reloads:()=>reloads,confirmations:()=>confirmations};
 }
@@ -84,7 +86,7 @@ test('pull hanya saat klik, memakai token dan POST; reload setelah commit beruba
   assert.equal(posts[0].options.method,'POST');
   assert.equal(posts[0].options.headers['X-Kanvas-Pull-Token'],'local-token');
   assert.equal(posts[0].options.headers.Accept,'application/x-ndjson');
-  assert.equal(a.status.textContent,'Pull berhasil.');
+  assert.equal(a.statusText.textContent,'Pull berhasil.');
   assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'true');
   assert.match(a.message.textContent,/Pembaruan selesai/);
   assert.equal(a.progress['aria-valuenow'],'100');
@@ -107,7 +109,8 @@ test('selama respons Git tertunda, pesan dan detik tampil; hasil menghentikan ti
     assert.equal(a.button.disabled,true);
     a.completePull();await pending;
     assert.equal(a.overlay.hidden,true);
-    assert.equal(a.status.textContent,result.message);
+    assert.equal(a.statusText.textContent,result.message);
+    assert.equal(a.statusClose.hidden,result.ok);
     assert.equal(a.hasTimer(1000),false);
     assert.equal(a.button.disabled,false);
   }
@@ -134,27 +137,47 @@ test('pesan Git streaming menggantikan status langsung tanpa menunggu hasil atau
 test('hasil stream terputus tidak dianggap sukses dan tombol dapat dipakai kembali',async()=>{
   const a=setup({streamChunks:[JSON.stringify({type:'progress',message:'Counting objects: 50% (1/2)'})+'\n']});
   await a.click();
-  assert.match(a.status.textContent,/Hasil pull tidak diterima/);
+  assert.match(a.statusText.textContent,/Hasil pull tidak diterima/);
+  assert.equal(a.statusClose.hidden,false);
+  assert.equal(a.hasTimer(6500),false);
   assert.equal(a.reloads(),0);
   assert.equal(a.button.disabled,false);
   assert.ok(a.overlay.hidden);
 });
 
-test('pull tanpa commit baru atau gagal tidak reload dan ikon aktif kembali',async()=>{
+test('pull tanpa commit baru menghilangkan pesan otomatis dan ikon aktif kembali',async()=>{
+  const a=setup({result:{ok:true,updated:false,message:'Sudah terbaru.'}});
+  await a.click();
+  assert.equal(a.reloads(),0);
+  assert.equal(a.button.disabled,false);
+  assert.equal(a.button['aria-busy'],'false');
+  assert.equal(a.overlay.hidden,true);assert.equal(a.status.hidden,false);
+  assert.equal(a.statusClose.hidden,true);
+  assert.equal(a.hasTimer(1000),false);
+  await a.fire(6500);
+  assert.equal(a.status.hidden,true);
+});
+
+test('error pull tetap tampil dengan tombol tutup, tanpa timer maupun reload otomatis',async()=>{
   for(const options of [
-    {result:{ok:true,updated:false,message:'Sudah terbaru.'}},
     {result:{ok:false,message:'Ada perubahan lokal.'},statusCode:409},
-    {unavailable:true}
+    {unavailable:true},
+    {streamChunks:[JSON.stringify({type:'result',result:{ok:false,message:'Pull gagal.'}})+'\n']}
   ]){
-    const a=setup(options);
+    const a=setup({...options,versions:['new-instance']});
     await a.click();
-    assert.equal(a.reloads(),0);
     assert.equal(a.button.disabled,false);
     assert.equal(a.button['aria-busy'],'false');
     assert.equal(a.overlay.hidden,true);assert.equal(a.status.hidden,false);
-    assert.equal(a.hasTimer(1000),false);
-    await a.fire(6500);
+    assert.equal(a.status['data-error'],'true');
+    assert.equal(a.statusClose.hidden,false);
+    assert.equal(a.hasTimer(6500),false);
+    for(let i=0;i<15;i++)await a.fire(700);
+    assert.equal(a.status.hidden,false);assert.equal(a.reloads(),0);
+    a.closeClick();
     assert.equal(a.status.hidden,true);
+    assert.equal(a.statusClose.hidden,true);
+    await a.fire(700);assert.equal(a.reloads(),1);
   }
 });
 
@@ -185,7 +208,7 @@ test('stop berhasil menonaktifkan pull dan polling tanpa menutup atau reload hal
   assert.equal(a.calls[0].url,'/__server_stop');
   assert.equal(a.calls[0].options.method,'POST');
   assert.equal(a.calls[0].options.headers['X-Kanvas-Pull-Token'],'local-token');
-  assert.match(a.status.textContent,/Server berhenti/);
+  assert.match(a.statusText.textContent,/Server berhenti/);
   assert.equal(a.button.disabled,true);assert.equal(a.stopButton.disabled,true);
   await a.fire(700);
   assert.equal(a.calls.length,1);
@@ -204,7 +227,7 @@ test('stop ditolak saat pull berjalan atau server tidak dapat dihentikan',async(
   await b.stopClick();
   assert.equal(b.button.disabled,false);
   assert.equal(b.stopButton.disabled,false);
-  assert.match(b.status.textContent,/Pull sedang berjalan/);
+  assert.match(b.statusText.textContent,/Pull sedang berjalan/);
 });
 
 test('perubahan server menunggu instance baru sebelum reload, tidak membuka tab baru',async()=>{
@@ -244,7 +267,8 @@ test('sintaks server tidak valid mempertahankan halaman dan menghentikan auto-re
   await a.click();
   assert.equal(a.reloads(),0);
   assert.equal(a.button.disabled,false);
-  assert.match(a.status.textContent,/Server lama/);assert.equal(a.overlay.hidden,true);
+  assert.match(a.statusText.textContent,/Server lama/);assert.equal(a.overlay.hidden,true);
+  assert.equal(a.statusClose.hidden,false);assert.equal(a.hasTimer(6500),false);
   await a.fire(700);
   assert.equal(a.calls.length,1);
 });
@@ -255,6 +279,8 @@ test('restart yang terlalu lama memberi pesan pemulihan tanpa reload halaman off
   for(let i=0;i<61;i++)await a.fire(500);
   assert.equal(a.reloads(),0);
   assert.equal(a.button.disabled,false);
-  assert.match(a.status.textContent,/Server belum kembali/);assert.equal(a.overlay.hidden,true);
+  assert.match(a.statusText.textContent,/Server belum kembali/);assert.equal(a.overlay.hidden,true);
+  assert.equal(a.statusClose.hidden,false);assert.equal(a.hasTimer(6500),false);
   assert.equal(a.hasTimer(1000),false);
+  a.closeClick();assert.equal(a.status.hidden,true);
 });
