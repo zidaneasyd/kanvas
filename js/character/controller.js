@@ -9,7 +9,7 @@ function createCharacterController(requestDraw) {
     a:'left', arrowleft:'left', d:'right', arrowright:'right', x:'sprint'
   };
   let appearance, position, contains, motion, previousTime, mapPoints;
-  let ghost=false, paused=false, travelPath=[], elevation=0;
+  let ghost=false, paused=false, travelPath=[], elevation=0, jumpMode=false, flight=null;
   let facing = {x:0, y:1}, side=1, animationKey=null, animationStart=0;
   function resetAnimation() { animationKey=null;animationStart=0; }
 
@@ -20,7 +20,7 @@ function createCharacterController(requestDraw) {
   }
 
   function setMap(points, inside, preserveInput=false) {
-    if(!preserveInput){stop();paused=false;elevation=0;}
+    if(!preserveInput){stop();paused=false;elevation=0;flight=null;}
     travelPath=[];
     contains = inside;
     mapPoints = points;
@@ -72,6 +72,7 @@ function createCharacterController(requestDraw) {
   }
   function resumeMotion(time) {
     paused=false;
+    if(flight)flight.lastTime=time;
     rebuildMotion(time); // rebase jam, jangan hitung durasi fade sebagai jarak gerak
     requestDraw();
   }
@@ -88,17 +89,35 @@ function createCharacterController(requestDraw) {
     return true;
   }
 
-  // Level Z visual saja; posisi dan collision masih berada di grid dasar.
-  function raiseElevation() {
-    if(!position||!appearance||paused||!Number.isSafeInteger(elevation+1))return false;
-    elevation+=1;
+  // Elevasi inspeksi dan lompatan hanya mengubah Z visual.
+  function setJumpMode(active) { jumpMode=Boolean(active); }
+  function space(time) {
+    if(!position||!appearance||paused||flight)return false;
+    if(jumpMode) {
+      flight={...CharacterElevation.launch(CharacterElevation.height(elevation)),elapsed:0,lastTime:time};
+      elevation=0;
+    } else {
+      if(!Number.isSafeInteger(elevation+1))return false;
+      elevation+=1;
+    }
     requestDraw();
     return true;
+  }
+  function updateHeight(time) {
+    if(!flight)return CharacterElevation.height(elevation);
+    if(!paused) {
+      flight.elapsed+=Math.max(0,time-flight.lastTime);
+      flight.lastTime=Math.max(time,flight.lastTime);
+    }
+    const sample=CharacterElevation.sample(flight,flight.elapsed);
+    if(sample.landed)flight=null;
+    else if(!paused)requestDraw();
+    return sample.height;
   }
 
   function update(time) {
     if (!position || !appearance) return null;
-    const running = move(time);
+    const running = move(time),heightPx=updateHeight(time);
     // rAF pertama bisa memiliki waktu sebelum keydown. Tunggu hingga ada selang waktu.
     if (!paused && motion && (running || time <= motion.start)) requestDraw();
     let visual=null;
@@ -110,7 +129,7 @@ function createCharacterController(requestDraw) {
       visual=CharacterAnimation.sample(appearance.pack,selection,time-animationStart);
     }
     const path=travelPath;travelPath=[];
-    return {...position,elevation,facing,running,appearance,ghost,visual,path,intent:motion?{du:motion.du,dv:motion.dv}:null};
+    return {...position,elevation,heightPx,facing,running,appearance,ghost,visual,path,intent:motion?{du:motion.du,dv:motion.dv}:null};
   }
 
   function setGhost(active) {
@@ -128,7 +147,7 @@ function createCharacterController(requestDraw) {
     if(!position||!mapPoints||!saved) return false;
     const proposed={u:saved.u,v:saved.v};
     if(!Object.values(proposed).every(n=>Number.isFinite(n)&&Math.abs(n)<1e7)) return false;
-    if(!preserveInput){stop();paused=false;elevation=0;}
+    if(!preserveInput){stop();paused=false;elevation=0;flight=null;}
     if(Number.isSafeInteger(saved.elevation)&&saved.elevation>=0)elevation=saved.elevation;
     position=ghost||CharacterCollision.canOccupy(proposed,contains)?proposed:
       CharacterCollision.nearest(mapPoints,contains,proposed);
@@ -140,7 +159,8 @@ function createCharacterController(requestDraw) {
     return true;
   }
 
-  return {setMap, setAppearance, keyChange, stop, update, setGhost, snapshot, restore, pauseMotion, resumeMotion, raiseElevation,
+  return {setMap, setAppearance, keyChange, stop, update, setGhost, snapshot, restore, pauseMotion, resumeMotion, space, setJumpMode,
+          get jumpMode() { return jumpMode; },
           get ghost() { return ghost; },
           get ready() { return Boolean(position && appearance); }};
 }
@@ -152,7 +172,7 @@ function bindCharacterControls(player, toggleFollow, toggleFootprint, blocked = 
     const key = event.key.toLowerCase();
     if (down && player.ready && (key === ' ' || key === 'spacebar')) {
       event.preventDefault();
-      if(!event.repeat&&player.raiseElevation())elevationChanged();
+      if(!event.repeat&&player.space(performance.now()))elevationChanged();
       return;
     }
     if (down && player.ready && (key === 'c' || key === 'h')) {

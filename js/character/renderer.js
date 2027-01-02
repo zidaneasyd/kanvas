@@ -21,10 +21,9 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
   const {image, footX, footY} = pose.visual?.frame || appearance;
   const [x,groundY] = camera.screen(u,v);
   const scale = camera.zoom;
-  const levelHeight = 8; // piksel dunia per level, pada zoom 100%
-  const y = groundY - (pose.elevation||0)*levelHeight*scale;
+  const y = groundY - pose.heightPx*scale;
   if (showFootprint) drawFootprint(ctx,camera,pose);
-  if (y!==groundY) {
+  if (showFootprint && y!==groundY) {
     // Satu garis vertikal dari kaki sprite ke titik yang sama pada grid.
     ctx.save();
     ctx.beginPath();

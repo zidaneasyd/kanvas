@@ -12,6 +12,7 @@
   <script defer src="js/character/animation.js"></script>
   <script defer src="js/character/inspector.js"></script>
   <script defer src="js/character/collision.js"></script>
+  <script defer src="js/character/elevation.js"></script>
   <script defer src="js/character/controller.js"></script>
   <script defer src="js/character/renderer.js"></script>
   <script defer src="js/world/minimap.js"></script>
@@ -27,7 +28,7 @@
   <script defer src="js/main.js"></script>
 </head>
 <body>
-<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera. Gerakkan karakter dengan WASD atau tombol panah. Tekan Spasi untuk menaikkan elevasi karakter. Tekan C untuk mengikuti dan H untuk melihat tapak."></canvas>
+<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera. Gerakkan karakter dengan WASD atau tombol panah. Tekan Spasi untuk menaikkan elevasi atau melompat saat mode Jump aktif. Tekan C untuk mengikuti dan H untuk melihat tapak."></canvas>
 <div id="minimapPanel" hidden>
   <div id="minimapTools" role="group" aria-label="Kontrol minimap">
     <button id="miniFrame" title="Sembunyikan frame layar" aria-label="Frame layar minimap" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1"/></svg></button>
@@ -205,6 +206,7 @@
   <div class="inspect-section"><strong>Anatomi</strong><p id="inspectAnatomy"></p><p id="inspectRegions"></p></div>
   <div class="inspect-section"><strong id="inspectPalette"></strong><ul id="inspectSwatches"></ul></div>
 </aside>
+<button id="jumpMode" disabled title="Aktifkan mode Jump" aria-label="Mode Jump" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="m7 10 5-3 5 3m-5-3v6m0 0-4 4m4-4 4 4M4 21h16m-16-6v-5m-2 2 2-2 2 2"/></svg></button>
 <div id="stats">
   <output id="level" aria-label="Zoom">200%</output>
   <button id="animate" title="Aktifkan animasi berkelanjutan" aria-label="Animasi" aria-pressed="false">

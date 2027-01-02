@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const {join}=require('node:path');
-const files=['polygon.js','character/collision.js','character/controller.js','character/analysis.js','character/asset.js','world/maps.js','world/portal.js','world/project.js','world/session.js'];
+const files=['polygon.js','character/collision.js','character/elevation.js','character/controller.js','character/analysis.js','character/asset.js','world/maps.js','world/portal.js','world/project.js','world/session.js'];
 const {WorldMaps:Maps,WorldPortal:Portal,WorldProject:Project,CharacterCollision:Collision,createCharacterController:controller,Polygon,createWorldSession}=vm.runInNewContext(
   files.map(f=>fs.readFileSync(join(__dirname,'../js',f),'utf8')).join('\n')+
   '\n({WorldMaps,WorldPortal,WorldProject,CharacterCollision,createCharacterController,Polygon,createWorldSession})',

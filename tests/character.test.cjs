@@ -9,7 +9,7 @@ const {join} = require('node:path');
 const collision = vm.runInNewContext(fs.readFileSync(join(__dirname,'../js/character/collision.js'),'utf8')+'\nCharacterCollision');
 
 const createPlayer = vm.runInNewContext(
-  ['collision','controller'].map(file => fs.readFileSync(join(__dirname, '../js/character/',file+'.js'),'utf8')).join('\n')
+  ['collision','elevation','controller'].map(file => fs.readFileSync(join(__dirname, '../js/character/',file+'.js'),'utf8')).join('\n')
     + '\ncreateCharacterController');
 
 // Referensi independen: jarak Euclidean pusat ke titik petak terlarang terdekat.
@@ -154,6 +154,23 @@ test('pergantian sprint di tengah frame memakai kecepatan masing-masing interval
   const wall=player.update(250);
   assert.ok(Math.abs(wall.u-(1-collision.radius))<1e-7);assertCircleInside(wall,contains);
   assert.equal(player.update(350).running,false);
+});
+
+test('lompatan tetap berjalan setelah jeda portal tanpa menghitung waktu fade',()=>{
+  const player=createPlayer(()=>{});
+  player.setMap([[0,0],[6,0],[6,6],[0,6]],()=>true);
+  player.setAppearance({});player.setJumpMode(true);
+  player.space(0);
+  const first=player.update(150);
+  assert.ok(Math.abs(first.heightPx-12)<1e-7);
+  player.pauseMotion();
+  assert.equal(player.update(390).heightPx,first.heightPx);
+  player.setMap([[10,10],[16,10],[16,16],[10,16]],()=>true,true);
+  player.restore({u:12,v:12},true);
+  player.resumeMotion(390);
+  assert.ok(Math.abs(player.update(540).heightPx-16)<1e-7);
+  assert.equal(player.space(540),false);
+  assert.equal(player.update(841).heightPx,0);
 });
 
 test('spawn memilih petak valid terdekat dan tombol ganda tidak menggandakan gerak', () => {

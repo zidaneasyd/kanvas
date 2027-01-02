@@ -7,7 +7,7 @@ const {join}=require('node:path');
 const fixture=require('../test-support/animation-fixture.cjs');
 
 const {read,animation,controller}=vm.runInNewContext(
-  ['analysis','asset','animation','collision','controller'].map(f=>readFileSync(join(__dirname,'../js/character',f+'.js'),'utf8')).join('\n')+
+  ['analysis','asset','animation','collision','elevation','controller'].map(f=>readFileSync(join(__dirname,'../js/character',f+'.js'),'utf8')).join('\n')+
   '\n({read:readCharacterAsset,animation:CharacterAnimation,controller:createCharacterController})',
   {document:{createElement:()=>({getContext:()=>({fillRect(){}})})}});
 

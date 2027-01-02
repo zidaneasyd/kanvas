@@ -22,9 +22,10 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 
 ### Eksperimen elevasi (branch `elevasion`)
 
-- Tekan **Spasi** setiap kali ingin menaikkan karakter satu level (8 piksel pada zoom 100%). Tahan Spasi tidak mengulang kenaikan. Garis biru vertikal 1 px menunjukkan jarak titik kaki ke grid dasar.
-- Untuk tahap pertama, hanya sprite yang terangkat. Posisi U/V, collision, minimap, kamera follow, dan grid tetap di bidang dasar.
-- Level dipertahankan selama berjalan, sprint, perpindahan portal, serta pemulihan sesi/proyek. Membuat atau membuka map secara manual mereset level ke nol. Proyek lama tanpa nilai elevasi tetap kompatibel.
+- Mode Jump nonaktif: tekan **Spasi** untuk menaikkan karakter satu level (8 piksel pada zoom 100%). Tahan Spasi tidak mengulang kenaikan.
+- Ikon **Jump** di kiri bawah mengubah fungsi Spasi. Saat aktif, karakter dari ground melompat hingga 16 piksel dengan gravitasi dan mendarat setelah 600 ms; jika sudah terangkat lewat inspeksi, Spasi membuatnya jatuh ke ground. Tidak ada double jump.
+- Kamera follow mengunci kaki yang terangkat di tengah layar; collision, minimap karakter, dan posisi U/V tetap di bidang dasar. Garis biru vertikal 1 px hanya muncul bersama overlay collision (**H**).
+- Level inspeksi dipertahankan selama berjalan, sprint, perpindahan portal, serta pemulihan sesi/proyek. Mode Jump disimpan; lompatan aktif kembali ke ground saat reload. Membuka map secara manual mereset ketinggian, dan proyek lama tetap kompatibel.
 
 
 1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.

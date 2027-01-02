@@ -33,7 +33,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
   background: #222; padding: 8px; font: 14px system-ui }
 #notice:empty { display: none }
 #kanvas.following { cursor: default }
-#follow[aria-pressed=true], #footprint[aria-pressed=true] { color: #70bdff }
+#follow[aria-pressed=true], #footprint[aria-pressed=true], #jumpMode[aria-pressed=true] { color: #70bdff }
+#jumpMode { position:fixed; left:calc(4px + env(safe-area-inset-left)); bottom:calc(36px + env(safe-area-inset-bottom)); width:28px; height:28px; z-index:1 }
 #notice { max-width: calc(100vw - 48px); width: max-content; overflow-wrap: anywhere;
   border-radius: 6px; pointer-events: none }
 @media (max-width: 380px) {

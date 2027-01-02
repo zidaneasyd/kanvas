@@ -29,7 +29,7 @@
 
   const tools=byId('tools'),cut=byId('cut'),back=byId('back');
   const editing=['cut','polygon','run','animate','fps','render'].map(byId);
-  const follow=byId('follow'),footprint=byId('footprint'),ghost=byId('ghostBtn'),animation=byId('animate');
+  const follow=byId('follow'),footprint=byId('footprint'),ghost=byId('ghostBtn'),animation=byId('animate'),jump=byId('jumpMode');
   const miniControls={
     frame:{button:byId('miniFrame'),label:'frame layar'},
     character:{button:byId('miniCharacter'),label:'panah karakter'},
@@ -88,7 +88,8 @@
     renderer.requestDraw();changed();
   }
   function updateControls() {
-    follow.disabled=footprint.disabled=ghost.disabled=!player.ready;
+    follow.disabled=footprint.disabled=ghost.disabled=jump.disabled=!player.ready;
+    updateJumpControl();
     if(!player.ready)following=false;
     follow.setAttribute('aria-pressed',String(following));
     follow.title=following?'Kembali ke kamera manual (C)':followLabel+' (C)';
@@ -98,6 +99,14 @@
     updateMinimapPanel();
     worldUI?.refresh();
   }
+  function updateJumpControl() {
+    jump.setAttribute('aria-pressed',String(player.jumpMode));
+    jump.title=player.jumpMode?'Mode Jump aktif · Spasi untuk melompat':'Aktifkan mode Jump (Spasi)';
+  }
+  jump.onclick=()=>{
+    if(!player.ready)return;
+    player.setJumpMode(!player.jumpMode);updateJumpControl();changed();
+  };
   function setFootprint(active) {
     showFootprint=Boolean(active);
     footprint.setAttribute('aria-pressed',String(showFootprint));
@@ -279,7 +288,7 @@
   function snapshot() {
     return WorldProject.build(world,{
       polygon,mapId:activeMapId,cropped,following,ghost:player.ghost,
-      camera:camera.snapshot(),player:player.snapshot(),showFootprint,animating,minimap:minimap.snapshot(),minimapVisible:minimapShown
+      camera:camera.snapshot(),player:player.snapshot(),...(player.jumpMode?{jumpMode:true}:{}),showFootprint,animating,minimap:minimap.snapshot(),minimapVisible:minimapShown
     },rawCharacter);
   }
   function exportProject() {
@@ -306,6 +315,7 @@
       if(s.camera)camera.restore(s.camera);
       setMinimapVisibility(s.minimap);
       setMinimapShown(s.minimapVisible);
+      player.setJumpMode(s.jumpMode===true);
       setFootprint(s.showFootprint===true);
       setAnimating(s.animating===true);
       following=Boolean(s.following&&player.ready);

@@ -499,29 +499,34 @@ function graphLink(a) {
   graphClick(a,p.map((v,i)=>(v+q[i])/2));
 }
 
-test('Spasi menaikkan karakter 8 piksel per tekanan tanpa mengubah grid, kamera, atau minimap',()=>{
-  const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage);
-  const base=a.tick(1),ground=a.sprites[0].center,miniCount=a.miniFrames.length;
-  assert.equal(a.elements.level.value,'100%');
+test('Spasi menaikkan elevasi 8 px, kamera follow tetap di kaki, dan garis hanya terlihat bersama collision',()=>{
+  const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage),e=a.elements;
+  const base=a.tick(1),center=a.sprites[0].center;
+  assert.equal(e.level.value,'100%');
+  assert.equal(e.jumpMode['aria-pressed'],'false');
   const before=storage.snapshot().state;
   press(a.events,' ');
   const one=a.tick(2);
-  assert.deepEqual(a.sprites[0].center,[ground[0],ground[1]-8]);
-  assert.deepEqual(one.slice(0,-1),base);
-  assert.deepEqual(one.at(-1),['#2684ff',1,[[ground[0],ground[1]-8],ground],null]);
-  assert.equal(a.miniFrames.length,miniCount);
+  assert.deepEqual(a.sprites[0].center,center);
+  assert.deepEqual(one[0][2],base[0][2].map(([x,y])=>[x,y+8]));
+  assert.deepEqual(one.at(-1),['#2684ff',1,[center,[center[0],center[1]+8]],null]);
+  assert.equal(one.at(-2)[2][0][1],center[1]+8);
   press(a.events,' ',{repeat:true});assert.equal(a.pending(),false);
   a.events.keyup({key:' ',preventDefault(){}});
   press(a.events,' ');
   const two=a.tick(3);
-  assert.deepEqual(a.sprites[0].center,[ground[0],ground[1]-16]);
-  assert.deepEqual(two.at(-1),['#2684ff',1,[[ground[0],ground[1]-16],ground],null]);
+  assert.deepEqual(a.sprites[0].center,center);
+  assert.deepEqual(two.at(-1),['#2684ff',1,[center,[center[0],center[1]+16]],null]);
+  e.footprint.onclick();
+  const hidden=a.tick(4);
+  assert.equal(hidden.some(s=>s[0]==='#2684ff'||s[0]==='#65e6a3'),false);
+  assert.deepEqual(a.sprites[0].center,center);
   assert.ok(a.hasTimer(300));a.fireTimer(300);
   const saved=storage.snapshot().state;
   assert.deepEqual(saved.camera,before.camera);
   assert.deepEqual(saved.player,{...before.player,elevation:2});
   const restored=loadApp(900,600,storage);restored.tick(1);
-  assert.deepEqual(restored.sprites[0].center,[ground[0],ground[1]-16]);
+  assert.deepEqual(restored.sprites[0].center,center);
 });
 
 test('elevasi berskala dengan zoom, bergerak mengikuti grid, diblokir modal dan reset saat recall map',()=>{
@@ -554,7 +559,45 @@ test('elevasi karakter dipertahankan saat melewati portal, tanpa menaikkan colli
   assert.equal(storage.snapshot().state.player.elevation,3);
   const lines=a.tick(357);
   assert.equal(lines.at(-1)[2][1][1]-lines.at(-1)[2][0][1],24);
-  assert.deepEqual(a.sprites[0].center,[450,276]);
+  assert.deepEqual(a.sprites[0].center,[450,300]);
+  assert.deepEqual(lines.at(-1)[2][1],[450,324]);
+});
+
+test('Jump: lintasan parabola 16 piksel, 600 ms, kamera follow, tanpa double jump dan tanpa rAF setelah mendarat',()=>{
+  const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage),e=a.elements;
+  a.tick(1);
+  assert.equal(e.jumpMode.disabled,false);e.jumpMode.onclick();assert.equal(e.jumpMode['aria-pressed'],'true');
+  press(a.events,' ');
+  const check=(time,height)=>{
+    const lines=a.tick(time);
+    assert.deepEqual(a.sprites[0].center,[450,300]);
+    const line=lines.find(s=>s[0]==='#2684ff');
+    if(height===0)assert.equal(line,undefined);
+    else assert.ok(Math.abs(line[2][1][1]-line[2][0][1]-height)<1e-7);
+  };
+  check(1,0);assert.ok(a.pending());
+  check(151,12);press(a.events,' ',{repeat:true});press(a.events,' '); // tidak memulai lompatan baru saat terbang
+  check(301,16);check(451,12);check(602,0);
+  assert.equal(a.pending(),false);
+  a.events.pagehide();assert.equal(storage.snapshot().state.jumpMode,true);
+  assert.equal(storage.snapshot().state.player.elevation,undefined);
+  const restored=loadApp(900,600,storage);restored.tick(1);
+  assert.equal(restored.elements.jumpMode['aria-pressed'],'true');assert.equal(restored.pending(),false);
+});
+
+test('Jump dari elevasi inspeksi mendarat dengan gravitasi; nonaktifkan Jump untuk kembali menaikkan level',()=>{
+  const project=fixture();project.state.player.elevation=2;
+  const storage=memoryStorage(project),a=loadApp(900,600,storage),e=a.elements;
+  a.tick(1);assert.deepEqual(a.sprites[0].center,[450,284]);
+  e.jumpMode.onclick();press(a.events,' ');
+  a.tick(151);
+  assert.ok(Math.abs(a.sprites[0].center[1]-288)<1e-7); // jatuh 4 px dalam 150 ms
+  e.jumpMode.onclick();a.tick(302);
+  assert.deepEqual(a.sprites[0].center,[450,300]);assert.equal(a.pending(),false);
+  a.events.keyup({key:' ',preventDefault(){}});press(a.events,' ');a.tick(303);
+  assert.deepEqual(a.sprites[0].center,[450,292]);
+  a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,1);
+  assert.equal(storage.snapshot().state.jumpMode,undefined);
 });
 
 test('capture, dialog daftar, graf dan pemulihan session menjaga map serta kamera',async()=>{
