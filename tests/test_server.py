@@ -68,6 +68,17 @@ class GitPullTests(unittest.TestCase):
         self.assertEqual(git(self.clone, "rev-parse", "HEAD"), git(self.seed, "rev-parse", "HEAD"))
         self.assertFalse(server.pull_current_branch()["updated"])
 
+    def test_real_pull_emits_safe_progress_and_updates_head(self):
+        self.advance_remote()
+        messages = []
+        result = server.pull_current_branch(messages.append)
+        self.assertTrue(result["updated"])
+        self.assertIn("Menjalankan git pull --ff-only…", messages)
+        self.assertIn("Memeriksa commit terbaru…", messages)
+        self.assertTrue(any(server.safe_git_progress(m) == m for m in messages), messages)
+        self.assertFalse(any(str(self.origin) in m for m in messages))
+        self.assertEqual(git(self.clone, "rev-parse", "HEAD"), git(self.seed, "rev-parse", "HEAD"))
+
     def test_refuses_dirty_tracked_and_untracked(self):
         self.advance_remote()
         initial = git(self.clone, "rev-parse", "HEAD")
@@ -87,8 +98,9 @@ class GitPullTests(unittest.TestCase):
         self.advance_remote()
         self.commit(self.clone, "local.txt", "local commit")
         before = git(self.clone, "rev-parse", "HEAD")
-        with self.assertRaisesRegex(server.PullError, "Pull gagal"):
-            server.pull_current_branch()
+        for emit in (None, lambda _message: None):
+            with self.assertRaisesRegex(server.PullError, "Pull gagal"):
+                server.pull_current_branch(emit)
         self.assertEqual(git(self.clone, "rev-parse", "HEAD"), before)
         self.assertEqual(git(self.clone, "status", "--porcelain"), "")
 
@@ -149,10 +161,18 @@ class GitPullTests(unittest.TestCase):
                 time.sleep(0.08)
             self.fail("server tidak siap pada port yang sama")
 
-        def post(path, token):
-            req = Request(origin + path, method="POST",
-                          headers={"Origin": origin, "X-Kanvas-Pull-Token": token})
+        def post(path, token, live=False):
+            headers = {"Origin": origin, "X-Kanvas-Pull-Token": token}
+            if live:
+                headers["Accept"] = "application/x-ndjson"
+            req = Request(origin + path, method="POST", headers=headers)
             with urlopen(req, timeout=8) as response:
+                if live:
+                    self.assertEqual(response.headers.get_content_type(), "application/x-ndjson")
+                    events = [json.loads(line) for line in response]
+                    self.assertTrue(any(e["type"] == "progress" for e in events))
+                    self.assertEqual(events[-1]["type"], "result")
+                    return events[-1]["result"]
                 return json.loads(response.read())
 
         with tempfile.TemporaryDirectory() as temp:
@@ -173,7 +193,7 @@ class GitPullTests(unittest.TestCase):
                 git(self.seed, "add", "server.py")
                 git(self.seed, "commit", "-m", "update server")
                 git(self.seed, "push")
-                result = post("/__git_pull", initial)
+                result = post("/__git_pull", initial, live=True)
                 self.assertTrue(result["restart"])
                 html = wait_html(different_from=initial)
                 self.assertIn('data-backend-v2="yes"', html)
@@ -188,6 +208,24 @@ class GitPullTests(unittest.TestCase):
                 if process.poll() is None:
                     process.terminate()
                     process.wait(timeout=5)
+
+
+class GitProgressTests(unittest.TestCase):
+    def test_progress_only_reconstructs_known_stage_and_numeric_values(self):
+        cases = {
+            "remote: Enumerating objects: 12, done.": "remote: Enumerating objects: 12",
+            "remote: Counting objects: 65% (65/100), secret=https://user:pass@host": "remote: Counting objects: 65% (65/100)",
+            "Receiving objects: 100% (4/4), 250 bytes | 50 KiB/s, done.": "Receiving objects: 100% (4/4)",
+            "Resolving deltas: 50% (1/2)": "Resolving deltas: 50% (1/2)",
+            "fatal: https://user:secret@host": None,
+            "From https://user:secret@host": None,
+            "remote: arbitrary password: 100%": None,
+            "Receiving objects: 999% (4/4)": None,
+            "Receiving objects: 50% (9/4)": None,
+        }
+        for line, expected in cases.items():
+            with self.subTest(line=line):
+                self.assertEqual(server.safe_git_progress(line), expected)
 
 
 class EndpointTests(unittest.TestCase):
@@ -250,6 +288,42 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(json.loads(body), result)
             pull.assert_called_once_with()
             self.assertEqual(self.request("/__version", method="GET")[0], 200)
+
+    def test_stream_emits_progress_before_completion_and_keeps_pull_lock(self):
+        headers = {**self.valid_headers(), "Accept": "application/x-ndjson"}
+        release = threading.Event()
+        result = {"ok": True, "updated": False, "message": "Sudah terbaru."}
+        def fake_pull(emit):
+            emit("Receiving objects: 65% (65/100)")
+            if not release.wait(timeout=4):
+                raise server.PullError("Timeout test.")
+            emit("Resolving deltas: 100% (10/10)")
+            return result
+        with patch.object(server, "pull_current_branch", side_effect=fake_pull) as pull:
+            try:
+                req = Request(self.origin + "/__git_pull", method="POST", headers=headers)
+                with urlopen(req, timeout=5) as response:
+                    self.assertEqual(response.headers.get_content_type(), "application/x-ndjson")
+                    self.assertEqual(json.loads(response.readline()), {"type": "progress", "message": "Receiving objects: 65% (65/100)"})
+                    self.assertEqual(self.request("/__version", method="GET")[0], 503)
+                    self.assertEqual(self.request(headers=headers)[0], 409)
+                    release.set()
+                    self.assertEqual(json.loads(response.readline()), {"type": "progress", "message": "Resolving deltas: 100% (10/10)"})
+                    self.assertEqual(json.loads(response.readline()), {"type": "result", "result": result})
+            finally:
+                release.set()
+            self.assertEqual(pull.call_count, 1)
+            self.assertEqual(self.request("/__version", method="GET")[0], 200)
+
+    def test_stream_error_is_final_event_and_requires_same_origin_token(self):
+        headers = {**self.valid_headers(), "Accept": "application/x-ndjson"}
+        with patch.object(server, "pull_current_branch", side_effect=server.PullError("Pull gagal.")) as pull:
+            self.assertEqual(self.request(headers={**headers, "Origin": "https://outside.invalid"})[0], 403)
+            pull.assert_not_called()
+            code, body = self.request(headers=headers)
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(body), {"type": "result", "result": {"ok": False, "message": "Pull gagal."}})
+            pull.assert_called_once()
 
     def test_git_failure_is_reported_safely(self):
         with patch.object(server, "pull_current_branch", side_effect=server.PullError("Pull gagal.")):

@@ -4,11 +4,13 @@ from contextlib import redirect_stdout, redirect_stderr
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import webbrowser
 from threading import Lock, Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,18 +39,88 @@ def git(*args, timeout=15):
                           creationflags=flags)
 
 
-def pull_current_branch():
-    """Hanya fast-forward branch lokal aktif melalui upstream yang sudah dikonfigurasi."""
+# Hanya susun ulang progres numerik dari tahap Git yang dikenal. Jangan
+# meneruskan output mentah: remote bisa mencetak URL, kredensial atau teks lain.
+def safe_git_progress(line):
+    match = re.match(
+        r"^\s*(remote: )?(Enumerating objects|Counting objects|Compressing objects|"
+        r"Receiving objects|Resolving deltas|Unpacking objects|Updating files|Checking out files):"
+        r"\s*(?:(\d{1,3})%\s*\((\d{1,12})/(\d{1,12})\)|(\d{1,12})(?=,|\s|$))",
+        line, re.ASCII)
+    if not match:
+        return None
+    remote, stage, percent, current, total, count = match.groups()
+    if percent is not None:
+        if int(percent) > 100 or int(current) > int(total):
+            return None
+        value = f"{int(percent)}% ({int(current)}/{int(total)})"
+    else:
+        value = str(int(count))
+    return f"{remote or ''}{stage}: {value}"
+
+
+def git_pull_progress(args, report, timeout=120):
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "Never", "LC_ALL": "C"}
+    flags = subprocess.CREATE_NO_WINDOW if BACKGROUND and sys.platform == "win32" else 0
+    command = ["git", *args, "--progress"]
+    proc = subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                            errors="replace", bufsize=1, creationflags=flags)
+    # Reader menguras pipe, tetapi hanya menyimpan pesan terbaru. Thread HTTP
+    # tetap mengendalikan timeout dan pengiriman; remote tidak bisa menumpuk log.
+    lock = Lock()
+    latest = None
+    sent = None
+    def read():
+        nonlocal latest
+        with proc.stdout:
+            for line in proc.stdout:
+                message = safe_git_progress(line)
+                if message:
+                    with lock:
+                        latest = message
+    def send_latest():
+        nonlocal sent
+        with lock:
+            message = latest
+        if message and message != sent:
+            sent = message
+            report(message)
+    reader = Thread(target=read, daemon=True)
+    reader.start()
+    deadline = time.monotonic() + timeout
     try:
+        while proc.poll() is None:
+            if time.monotonic() >= deadline:
+                raise subprocess.TimeoutExpired(command, timeout)
+            send_latest()
+            time.sleep(0.1)
+        reader.join(timeout=1)
+        send_latest()
+        return proc.returncode
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        reader.join(timeout=1)
+
+
+def pull_current_branch(emit=None):
+    """Hanya fast-forward branch lokal aktif melalui upstream yang sudah dikonfigurasi."""
+    report = emit or (lambda _message: None)
+    try:
+        report("Memeriksa repository Git…")
         top = git("rev-parse", "--show-toplevel")
         if top.returncode or Path(top.stdout.strip()).resolve() != ROOT:
             raise PullError("Folder Kanvas bukan clone Git. Jalankan dari folder repository.")
+        report("Memeriksa branch aktif dan upstream…")
         branch = git("symbolic-ref", "--quiet", "--short", "HEAD")
         if branch.returncode:
             raise PullError("HEAD tidak berada pada branch. Pilih branch melalui terminal.")
         upstream = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
         if upstream.returncode:
             raise PullError("Branch belum memiliki upstream. Atur melalui terminal.")
+        report("Memeriksa perubahan lokal…")
         status = git("status", "--porcelain=v1", "--untracked-files=normal")
         if status.returncode:
             raise PullError("Status Git tidak dapat dibaca. Periksa melalui terminal.")
@@ -59,10 +131,12 @@ def pull_current_branch():
             raise PullError("Commit aktif tidak dapat dibaca.")
         server_path = ROOT / "server.py"
         before_source = server_path.read_bytes() if server_path.is_file() else None
-        result = git("pull", "--ff-only", "--no-rebase", "--no-autostash",
-                     "--no-recurse-submodules", timeout=120)
-        if result.returncode:
+        args = ("pull", "--ff-only", "--no-rebase", "--no-autostash", "--no-recurse-submodules")
+        report("Menjalankan git pull --ff-only…")
+        code = git_pull_progress(args, report) if emit else git(*args, timeout=120).returncode
+        if code:
             raise PullError("Pull gagal. Periksa koneksi, login Git, atau branch yang divergen melalui terminal.")
+        report("Memeriksa commit terbaru…")
         after = git("rev-parse", "HEAD")
         if after.returncode:
             raise PullError("Pull selesai, tetapi commit terbaru tidak dapat diperiksa.")
@@ -148,7 +222,7 @@ RELOAD = """
     overlay.hidden = !active;
     overlay.setAttribute('data-complete', String(complete));
     if (message) message.textContent = label;
-    // Git tidak mengirim persentase: hanya tandai 100% setelah benar-benar selesai.
+    // Persentase tahap Git bukan persentase keseluruhan; bar penuh hanya saat selesai.
     if (complete) progress?.setAttribute('aria-valuenow', '100');
     else progress?.removeAttribute('aria-valuenow');
     if (active) {
@@ -159,6 +233,39 @@ RELOAD = """
     } else {
       pullStarted = null;
     }
+  }
+  async function readPullResult(response) {
+    if (!response.headers?.get('Content-Type')?.includes('application/x-ndjson')) return response.json();
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('Respons progres Git tidak tersedia.');
+    const decoder = new TextDecoder();
+    let buffer = '', result = null;
+    function accept(line) {
+      if (!line.trim()) return;
+      const event = JSON.parse(line);
+      if (event.type === 'progress' && typeof event.message === 'string') {
+        if (message) message.textContent = event.message; // Ganti satu pesan, bukan log terminal.
+      } else if (event.type === 'result') {
+        result = event.result;
+      }
+    }
+    try {
+      while (true) {
+        const {value, done} = await reader.read();
+        buffer += decoder.decode(value, {stream: !done});
+        const lines = buffer.split(String.fromCharCode(10));
+        buffer = lines.pop();
+        for (const line of lines) accept(line);
+        if (done) break;
+      }
+      if (buffer) accept(buffer);
+    } catch {
+      throw new Error('Respons progres terputus. Periksa status repository sebelum mencoba lagi.');
+    } finally {
+      reader.releaseLock();
+    }
+    if (!result) throw new Error('Hasil pull tidak diterima. Periksa status repository terlebih dahulu.');
+    return result;
   }
   async function waitForRestart(attempt = 0) {
     try {
@@ -193,10 +300,10 @@ RELOAD = """
       loading(true);
       try {
         const response = await fetch('/__git_pull', {
-          method: 'POST', headers: {'X-Kanvas-Pull-Token': pullToken},
+          method: 'POST', headers: {'X-Kanvas-Pull-Token': pullToken, 'Accept': 'application/x-ndjson'},
           credentials: 'same-origin', cache: 'no-store'
         });
-        const result = await response.json();
+        const result = await readPullResult(response);
         if (!response.ok || !result.ok) throw new Error(result.message || 'Pull gagal.');
         if (result.updated) reloadPaused = Boolean(result.restartBlocked);
         show(result.message, Boolean(result.restart || result.restartBlocked));
@@ -320,20 +427,54 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/__server_stop":
                 self.server.stopping = stop_requested = True
                 return self.json_reply({"ok": True, "message": "Server berhenti."})
+            # Klien baru meminta aliran pesan; halaman lama tetap menerima JSON biasa.
+            streaming = self.headers.get("Accept") == "application/x-ndjson"
+            send_event = self.begin_pull_events() if streaming else None
             try:
-                result = pull_current_branch()
+                if streaming:
+                    result = pull_current_branch(lambda message: send_event({"type": "progress", "message": message}))
+                else:
+                    result = pull_current_branch()
             except PullError as error:
-                return self.json_reply({"ok": False, "message": str(error)}, 409)
+                result = {"ok": False, "message": str(error)}
             if result.get("restart"):
                 self.server.restart_requested = True
                 self.server.stopping = stop_requested = True
-            return self.json_reply(result)
+            if streaming:
+                return send_event({"type": "result", "result": result})
+            return self.json_reply(result, 200 if result.get("ok") else 409)
         finally:
             PULL_LOCK.release()
             if stop_requested:
                 # Handler memakai thread terpisah dari serve_forever.
                 # Jawab browser dahulu, baru hentikan listener secara normal.
                 self.server.shutdown()
+
+    def begin_pull_events(self):
+        connected = True
+        try:
+            # HTTP/1.0: EOF mengakhiri respons tanpa Content-Length.
+            self.close_connection = True
+            self.connection.settimeout(5)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+        except OSError:
+            connected = False
+
+        def send(event):
+            nonlocal connected
+            if not connected:
+                return
+            try:
+                self.wfile.write(json.dumps(event).encode() + b"\n")
+                self.wfile.flush()
+            except OSError:
+                # Tab ditutup: Git tetap diselesaikan dan restart tetap dijalankan.
+                connected = False
+        return send
 
     def json_reply(self, result, status=200):
         return self.reply(json.dumps(result).encode(), "application/json; charset=utf-8", status)
