@@ -1,13 +1,27 @@
 :root { color-scheme: dark; background: #121212 }
 body { margin: 0; overflow: hidden }
-canvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
+#kanvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
          touch-action: none; cursor: grab; user-select: none }
-canvas.drag { cursor: grabbing }
-#back, #cut, .controls { position: fixed; top: calc(4px + env(safe-area-inset-top)) }
-#back, #cut { left: calc(4px + env(safe-area-inset-left)) }
+#kanvas.drag { cursor: grabbing }
+#cut, .controls { position: fixed; top: calc(4px + env(safe-area-inset-top)) }
+#cut { left: calc(4px + env(safe-area-inset-left)) }
 #tools [hidden] { display: none }
-.controls { display: flex;
+.controls { display: flex; z-index:2;
   right: calc(4px + env(safe-area-inset-right)) }
+#generatorTools { display:flex; position:relative; align-items:center }
+#tools[data-cut=true] #generatorTools { position:fixed; top:calc(4px + env(safe-area-inset-top)); left:calc(4px + env(safe-area-inset-left)) }
+#mapSizeToggle { width:16px; margin-left:-4px }
+#mapSizeToggle svg { width:12px; height:12px }
+#mapSizeMenu { position:absolute; top:100%; right:0; z-index:6; width:138px; padding:5px; background:#16181cee; color:#ccc; font:12px system-ui }
+#tools[data-cut=true] #mapSizeMenu { right:auto; left:0 }
+#mapSizeMenu button:not(#mapSizeApply) { display:block; width:100%; height:26px; padding:0 6px; text-align:left; font:inherit }
+#mapSizeMenu button[aria-pressed=true] { color:#70bdff }
+#mapCustomFields { display:grid; grid-template-columns:1fr 28px; align-items:center; gap:3px; padding:3px 5px }
+#mapCustomFields label { display:flex; justify-content:space-between; align-items:center; grid-column:1/-1 }
+#mapCustomFields input { width:58px; box-sizing:border-box; border:0; background:transparent; color:#eee; font:inherit; padding:3px }
+#mapSizeApply { grid-column:2; width:28px; height:26px }
+#mapSizeError { grid-column:1/-1; color:#ffabab; font-size:11px }
+#mapSizeError:empty { display:none }
 button { display: grid; place-items: center; width: 32px; height: 32px;
   padding: 0; border: 0; background: transparent; color: #ccc;
   cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
@@ -32,3 +46,152 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #notice { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
   background: #222; padding: 8px; font: 14px system-ui }
 #notice:empty { display: none }
+#kanvas.following { cursor: default }
+#follow[aria-pressed=true], #footprint[aria-pressed=true], #jumpMode[aria-pressed=true] { color: #70bdff }
+#jumpMode { position:fixed; left:calc(4px + env(safe-area-inset-left)); bottom:calc(36px + env(safe-area-inset-bottom)); width:28px; height:28px; z-index:1 }
+#notice { max-width: calc(100vw - 48px); width: max-content; overflow-wrap: anywhere;
+  border-radius: 6px; pointer-events: none }
+@media (max-width: 380px) {
+  .controls button { width: clamp(20px, calc((100vw - 56px) / 11), 28px) }
+}
+
+#spriteInspector { position: fixed; z-index: 2; right: calc(8px + env(safe-area-inset-right));
+  top: calc(42px + env(safe-area-inset-top)); width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); box-sizing: border-box;
+  overflow-y: auto; border: 1px solid #414141; border-radius: 8px; padding: 12px;
+  background: #202020; color: #dedede; font: 12px/1.5 system-ui; }
+#spriteInspector[hidden] { display: none }
+#inspect[aria-pressed=true] { color: #70bdff }
+.inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px }
+.inspector-heading strong { font-size: 14px; overflow-wrap: anywhere; min-width: 0 }
+.inspector-heading button { flex: 0 0 28px; height: 28px }
+#inspectPreview { display: block; width: 100%; height: auto; background: #161616;
+  border-radius: 4px; image-rendering: pixelated }
+.inspect-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 6px; font-size: 11px }
+.inspect-bounds { color: #70bdff } .inspect-mass { color: #f4f4f4 }
+.inspect-foot { color: #65e6a3 } .inspect-anatomy { color: #ffcc66 }
+.inspect-metrics { display: grid; grid-template-columns: 40% minmax(0,1fr); gap: 6px; margin: 12px 0 }
+.inspect-metrics dt { color: #aaa } .inspect-metrics dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+.inspect-section { border-top: 1px solid #414141; padding-top: 9px; margin-top: 9px }
+.inspect-section p { margin: 4px 0; color: #bbb; white-space: pre-line }
+#inspectRegions:empty { display: none }
+#inspectSwatches { padding: 0; list-style: none; margin: 6px 0 0; max-height: 132px; overflow-y: auto }
+#inspectSwatches li { display: flex; align-items: center; gap: 7px; margin: 3px 0 }
+.swatch { display: inline-block; width: 14px; height: 14px; flex: 0 0 14px; border: 1px solid #555; box-sizing: border-box }
+
+#worldTools { position:fixed; top:calc(40px + env(safe-area-inset-top)); left:calc(4px + env(safe-area-inset-left)); display:grid; gap:2px; z-index:1 }
+#worldTools button { position:relative }
+#worldTools button[aria-pressed=true] { color:#70bdff }
+#mapsCount { position:absolute; right:0; top:0; background:#2684ff; color:white; border-radius:8px; font:9px/14px system-ui; min-width:14px; text-align:center }
+#portalHint { position:fixed; z-index:3; bottom:calc(42px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:8px; max-width:calc(100vw - 24px); padding:8px;
+  border-radius:0; background:transparent; color:#dedede; font:12px system-ui }
+#portalHint[hidden],#portalHint button[hidden] { display:none }
+#portalHint button { background:transparent; border:0; width:28px; height:28px; padding:0 }
+#portalConfirm { color:#70bdff }
+#portalFlash { position:fixed; inset:0; pointer-events:none; background:#121212; opacity:0; z-index:4 }
+#portalFlash.fade-out { opacity:1; transition:opacity 240ms ease-in-out }
+#portalFlash.fade-in { opacity:0; transition:opacity 460ms ease-in-out }
+@media (prefers-reduced-motion:reduce) { #portalFlash.fade-out,#portalFlash.fade-in { transition:none } }
+#mapDialog,#shortcutDialog { width:min(620px,calc(100vw - 28px)); max-height:calc(100dvh - 40px); box-sizing:border-box; padding:0; border:0; border-radius:9px; background:#1c1c1e; color:#ddd; font:13px/1.5 system-ui; overflow:auto }
+#mapDialog::backdrop,#shortcutDialog::backdrop { background:#0009 }
+.world-dialog-content { padding:16px }
+.world-dialog-content header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px }
+.world-dialog-content h2 { margin:0; font-size:16px }
+.world-dialog-content header button { font-size:22px }
+#mapDialog { background:#16181ce8; border-radius:0 }
+#mapDialog::backdrop { background:#0005 }
+#mapDialog .world-dialog-content { padding:10px 12px }
+#mapDialog header { margin-bottom:6px; gap:6px; flex-wrap:wrap }
+#mapDialog h2 { font-size:13px; font-weight:500; color:#ccc }
+.map-tools,#mapActions { display:flex; align-items:center; gap:2px; flex-wrap:wrap }
+#mapActions[hidden],#projectFile[hidden] { display:none }
+#mapDialog button:not(.map-card) { width:28px; height:28px; padding:0; border:0; background:transparent; color:#aaa }
+#mapDialog button:not(.map-card) svg { width:15px; height:15px }
+#mapDialog button:not(.map-card):hover:not(:disabled),#mapDialog button:not(.map-card):focus-visible { color:#fff }
+#mapDialog button:disabled { opacity:.3 }
+.map-row { display:flex; flex-wrap:wrap; align-items:center; padding:4px 0; gap:3px }
+.map-card { display:flex; flex:1; width:auto; height:auto; min-width:0; gap:10px; justify-content:flex-start; text-align:left; padding:2px 0; background:transparent; border:0 }
+.map-card strong,.map-card small { display:block; overflow-wrap:anywhere }
+.map-card strong { font-weight:500; font-size:13px }
+.map-card small { color:#999; font-size:11px }
+.map-thumb { flex:0 0 96px; width:96px; height:60px; background:transparent; border:0 }
+.map-delete,.map-rename { flex:0 0 28px }
+.map-name-editor { flex:1 0 100%; display:flex; align-items:center; gap:3px }
+.map-name-editor input { flex:1; box-sizing:border-box; min-width:0; padding:5px 7px; border:0; background:transparent; color:#eee; font:12px system-ui; outline:none }
+.map-name-editor input:focus-visible { outline:1px solid #aaa; outline-offset:-1px }
+#mapDeleteDialog { width:min(300px,calc(100vw - 32px)); box-sizing:border-box; border:0; padding:0; border-radius:0; background:#16181c; color:#ddd; font:13px/1.5 system-ui }
+#mapDeleteDialog::backdrop { background:#0005 }
+.map-delete-content { padding:14px; overflow-wrap:anywhere }
+.map-delete-content h2 { font-size:14px; font-weight:500; margin:0 0 5px }
+.map-delete-content p { color:#aaa; margin:0 }
+.map-delete-actions { display:flex; justify-content:flex-end; gap:2px; margin-top:6px }
+.map-delete-actions button { width:28px; height:28px; background:transparent; border:0; color:#aaa }
+.map-delete-actions button svg { width:15px; height:15px }
+.map-delete-actions button:hover,.map-delete-actions button:focus-visible { color:#fff }
+#graphDialog { width:95vw; height:95vh; height:95dvh; max-width:95vw; max-height:95dvh; box-sizing:border-box; padding:0; border:0; border-radius:0; background:#16181ce8; color:#ddd; overflow:hidden; font:13px/1.4 system-ui }
+#graphDialog::backdrop { background:#0005 }
+.graph-content { display:flex; flex-direction:column; width:100%; height:100%; min-height:0; position:relative }
+.graph-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; padding:4px 10px }
+.graph-header h2 { margin:0; font-weight:500; font-size:13px; color:#ccc }
+.graph-tools { display:flex; align-items:center; justify-content:flex-end; gap:2px; flex-wrap:wrap; min-width:0; max-width:100% }
+#graphMapActions,#graphNameEditor,#graphEditActions,#graphLinkActions { display:flex; flex-wrap:wrap; align-items:center; gap:3px }
+#graphMapActions[hidden],#graphNameEditor[hidden],#graphEditActions[hidden],#graphLinkActions[hidden] { display:none }
+#graphDialog button { width:28px; height:28px; padding:0; border:0; background:transparent; color:#aaa }
+#graphDialog button svg { width:15px; height:15px }
+#graphDialog button:hover:not(:disabled),#graphDialog button:focus-visible { color:#fff }
+#graphDialog button:disabled { opacity:.3 }
+#graphDialog #graphConnect:not(:disabled),#graphDialog #graphRenameSave { color:#90c8f9 }
+#graphDialog #graphDeleteLink[data-confirm="true"] { color:#f19a9a }
+#graphMapId { color:#aaa; font-size:11px; overflow-wrap:anywhere }
+#graphName,#graphWidth { box-sizing:border-box; min-width:0; border:0; padding:4px 5px; background:transparent; color:#eee; font:12px system-ui; outline:none }
+#graphName:focus-visible,#graphWidth:focus-visible { outline:1px solid #aaa; outline-offset:-1px }
+#graphName { width:min(170px,42vw) }
+#graphWidth { width:48px }
+#graphEditActions label { font-size:11px; color:#bbb }
+#graphCanvas { display:block; flex:1; min-height:0; width:100%; height:0; cursor:grab; touch-action:none; user-select:none }
+#graphCanvas.drag { cursor:grabbing }
+#graphHint { position:absolute; bottom:5px; left:10px; right:10px; margin:0; color:#abb4bf; text-align:center; font:11px/1.4 system-ui; pointer-events:none; overflow-wrap:anywhere }
+#mapEntry { position:fixed; left:12%; right:12%; bottom:clamp(36px,8vh,80px); z-index:5; pointer-events:none; text-align:center; color:#f4f4f4; font:500 clamp(13px,1.5vw,19px)/1.2 system-ui; letter-spacing:.13em; text-transform:uppercase; text-shadow:0 1px 2px #000; overflow-wrap:anywhere }
+#mapEntry[hidden] { display:none }
+#mapEntry.show { animation:mapEntryFade 1800ms ease both }
+@keyframes mapEntryFade { 0% {opacity:0} 12%,64% {opacity:1} 100% {opacity:0} }
+@media (prefers-reduced-motion:reduce) { #mapEntry.show { animation:none } }
+.shortcut-list { display:grid; grid-template-columns:minmax(90px,38%) 1fr; gap:8px; margin:0 }
+.shortcut-list dt { color:#70bdff; font-variant-numeric:tabular-nums }
+.shortcut-list dd { margin:0 }
+
+#mapError { color:#ffabab; margin:8px 0; overflow-wrap:anywhere }
+
+#inspectFrameLabel { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; color:#bcbcbc; font-size:11px }
+#inspectFrame { width:100%; background:#161616; border:1px solid #444; padding:5px; border-radius:4px; color:#dedede; font:12px system-ui }
+
+/* Pull lokal: ikon tanpa panel, status hanya saat diperlukan. */
+#gitPull[aria-busy=true], #serverStop[aria-busy=true] { color: #70bdff; opacity: .7 }
+#serverStop:hover:not(:disabled) { color: #f28b82 }
+#gitPullStatus { position: fixed; top: calc(39px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right)); max-width: min(360px, calc(100vw - 32px));
+  padding: 6px 9px; border-radius: 4px; background: #222; color: #ddd;
+  font: 12px/1.4 system-ui; z-index: 3; pointer-events: none; }
+#gitPullStatus[hidden] { display: none }
+#gitPullOverlay { position:fixed; inset:0; z-index:10; display:grid; place-items:center; background:#12121230; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); touch-action:none }
+#gitPullOverlay[hidden] { display:none }
+#gitPullProgress { width:min(240px,64vw); height:3px; border:0; background:#555; overflow:hidden; position:relative }
+#gitPullProgress::after { content:""; position:absolute; inset:0 auto 0 0; width:35%; background:#bbb; animation:pullProgress 1.3s ease-in-out infinite }
+#gitPullOverlay[data-complete=true] #gitPullProgress::after { width:100%; animation:none }
+@keyframes pullProgress { 0% { transform:translateX(-100%) } 100% { transform:translateX(286%) } }
+@media (prefers-reduced-motion:reduce) { #gitPullProgress::after { animation:none; left:32.5% } #gitPullOverlay[data-complete=true] #gitPullProgress::after { left:0 } }
+/* Overlay minimap: ikon horizontal di atas, rata kanan, tanpa panel/border. */
+#minimapPanel { position: fixed; right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(8px + env(safe-area-inset-bottom)); width: min(330px, 60vw);
+  display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+  z-index: 1; pointer-events: none; }
+#minimapPanel[hidden], #minimap[hidden] { display: none }
+#minimapTools { display: flex; justify-content: flex-end; gap: 2px; pointer-events: none; }
+#minimapTools button { width: 26px; flex: 0 1 26px; min-width: 20px;
+  height: 26px; pointer-events: auto; }
+#minimapTools button svg { width: 15px; height: 15px; }
+#minimapTools button[aria-pressed=true] { color: #70bdff; }
+#minimapTools button:disabled { color: #777; }
+#minimap { display: block; width: 100%; height: min(240px, 40.5vh);
+  pointer-events: none; border: 0; background: transparent; }

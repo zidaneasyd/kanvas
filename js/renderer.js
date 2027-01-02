@@ -1,16 +1,29 @@
 'use strict';
 
-function createRenderer(ctx, camera, fps, render) {
+function createRenderer(ctx, camera, fps, render, minimap) {
   const {screen, world} = camera;
   let tile = null, polygon = null, frame = null, animating = false;
 
   const gridColor = '#3b3b3b';
-  let cutGrid = null;
+  const player = createCharacterController(requestDraw);
+  let grid = null, cutGrid = null, showFootprint = false;
+  let portals=[], preview=null, hover=null, onPose=null, spriteTimer=null;
+
+  function setPortals(next) { portals=next||[];minimap.setPortals(portals);requestDraw(); }
+  function setPortalPreview(next, edge=null) { preview=next;hover=edge;requestDraw(); }
+  function setPoseListener(fn) { onPose=fn; }
+  function contains(u,v) { return Boolean(grid?.contains(u,v)); }
+
+
+  function setFootprint(active) {
+    showFootprint = active;
+    requestDraw();
+  }
 
   function setCut(active) {
     if (active && !polygon) return;
     if (active) {
-      cutGrid = Polygon.interiorGrid(polygon);
+      cutGrid = grid;
       clearTimeout(statsTimer);
       samples.length = 0;
       lastUpdate = -Infinity;
@@ -34,9 +47,13 @@ function createRenderer(ctx, camera, fps, render) {
     requestDraw();
   }
 
-  function setPolygon(points) {
+  function setPolygon(points, preserveInput=false) {
     polygon = points;
-    requestDraw();
+    minimap.setMap(points);
+    grid = points ? Polygon.interiorGrid(points) : null;
+    if (cutGrid) cutGrid = grid;
+    tile=null;portals=[];preview=null;hover=null;
+    player.setMap(points, contains, preserveInput);
   }
 
   // Gabungkan semua perubahan sebelum layar diperbarui dalam satu frame.
@@ -95,9 +112,12 @@ function createRenderer(ctx, camera, fps, render) {
   }
 
   function draw(time) {
+    if(spriteTimer!==null){clearTimeout(spriteTimer);spriteTimer=null;}
     const start = performance.now();
     const {width, height} = camera;
     frame = null;
+    const pose = player.update(time);
+    if (pose) camera.track(pose);
     if (animating && !cutGrid) requestDraw();
     ctx.fillStyle = '#121212';
     ctx.fillRect(0, 0, width, height);
@@ -131,8 +151,33 @@ function createRenderer(ctx, camera, fps, render) {
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    if (polygon) {
+      function trace(seg,color) {
+        ctx.beginPath();
+        ctx.moveTo(...screen(seg[0],seg[1]));
+        ctx.lineTo(...screen(seg[2],seg[3]));
+        ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
+      }
+      if(hover&&!preview) trace(hover,'#568bbf');
+      for(const p of portals) trace(p.segment,'#2684ff');
+      if(preview) {
+        trace(preview,'#70bdff');
+        for(const [u,v] of [[preview[0],preview[1]],[preview[2],preview[3]]]) {
+          const [x,y]=screen(u,v);
+          ctx.fillStyle='#70bdff';ctx.fillRect(x-3,y-3,6,6);
+        }
+      }
+    }
+    if (pose) drawCharacter(ctx, camera, pose, showFootprint);
+    minimap.draw(pose);
     if (!cutGrid) updateStats(time, performance.now() - start);
+    if (pose && onPose) onPose(pose,time);
+    // Ketika diam, tidurkan kanvas hingga perubahan frame berikutnya.
+    // Gerakan, animasi grid, dan event kamera tetap memakai rAF tersendiri.
+    if(frame===null&&pose?.visual?.nextDelay!=null) {
+      spriteTimer=setTimeout(()=>{spriteTimer=null;requestDraw();},Math.ceil(pose.visual.nextDelay));
+    }
   }
 
-  return {requestDraw, setAnimating, setTile, setPolygon, setCut};
+  return {player, contains, setPortals, setPortalPreview, setPoseListener, setFootprint, requestDraw, setAnimating, setTile, setPolygon, setCut};
 }

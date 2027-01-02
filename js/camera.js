@@ -2,13 +2,46 @@
 
 function createCamera(canvas, onChange) {
   const DEFAULT_ZOOM = 2;
-  const MIN_ZOOM = 0.05;
+  const FOLLOW_ZOOM = 1;
+  const MIN_ZOOM = 0.025;
   const MAX_ZOOM = 4;
   let width, height, ox, oy, zoom = DEFAULT_ZOOM;
   let preferredZoom = DEFAULT_ZOOM;
   let pointer = null, drag = null, lastMiddle = null;
 
   let limits = null;
+  let manualView = null;
+
+  function centerOn(u, v) {
+    const [x, y] = project(u, v);
+    ox = width / 2 - x * zoom;
+    oy = height / 2 - y * zoom;
+  }
+
+  function setFollow(active) {
+    if (active === Boolean(manualView)) return;
+    release();
+    lastMiddle = null;
+    if (active) {
+      manualView = {center: world(width / 2, height / 2), zoom};
+      zoom = FOLLOW_ZOOM;
+      canvas.classList.add('following');
+    } else {
+      zoom = manualView.zoom;
+      centerOn(...manualView.center);
+      manualView = null;
+      canvas.classList.remove('following');
+    }
+    updateZoom();
+    refresh(true);
+  }
+
+  function track({u, v, followHeightPx=0}) {
+    if (!manualView) return;
+    centerOn(u, v);
+    oy += followHeightPx*zoom;
+    if (pointer) refresh();
+  }
 
   function project(u, v) {
     return [(u - v) * 32, (u + v) * 16];
@@ -83,7 +116,7 @@ function createCamera(canvas, onChange) {
 
   function refresh(cameraChanged = false) {
     if (width === undefined) return;
-    if (limits && cameraChanged) {
+    if (limits && cameraChanged && !manualView) {
       constrain();
       if (drag) grip();
     }
@@ -135,6 +168,7 @@ function createCamera(canvas, onChange) {
     const mouse = e.pointerType === 'mouse';
     if (drag || !e.isPrimary || e.button !== (mouse ? 1 : 0)) return;
     if (mouse) e.preventDefault(); // Cegah gulir otomatis dari klik tengah.
+    if (manualView) return;
     const p = position(e);
     if (!inside(p)) return;
     pointer = p;
@@ -204,11 +238,14 @@ function createCamera(canvas, onChange) {
   const larger = document.getElementById('in');
   function updateZoom() {
     document.getElementById('level').value = Math.round(zoom * 100) + '%';
-    smaller.disabled = zoom <= MIN_ZOOM;
-    larger.disabled = zoom >= MAX_ZOOM;
+    const locked = Boolean(manualView);
+    smaller.disabled = locked || zoom <= MIN_ZOOM;
+    larger.disabled = locked || zoom >= MAX_ZOOM;
+    document.getElementById('reset').disabled = locked;
   }
 
   function zoomAt(factor, p = {x:width / 2, y:height / 2}) {
+    if (manualView) return;
     const scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
     preferredZoom = scale;
     const ratio = scale / zoom;
@@ -234,12 +271,15 @@ function createCamera(canvas, onChange) {
   }, {passive:false});
 
   window.addEventListener('keydown', e => {
-    if (e.key !== '0' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== '0' || e.ctrlKey || e.metaKey || e.altKey ||
+        document.querySelector?.('dialog[open]') || e.target?.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
     resetView();
   });
 
   document.getElementById('reset').onclick = resetView;
   function resetView() {
+    if (manualView) return;
     lastMiddle = null;
     release();
     if (pointer?.type === 'touch') pointer = null;
@@ -273,10 +313,33 @@ function createCamera(canvas, onChange) {
     refresh(true);
   }
 
+  function snapshot() {
+    const view=manualView||{center:world(width/2,height/2),zoom};
+    return {center:view.center.slice(),zoom:view.zoom,preferredZoom};
+  }
+  function restore(view) {
+    if(!Array.isArray(view?.center)||view.center.length!==2||
+        !view.center.every(n=>Number.isFinite(n)&&Math.abs(n)<1e7)||
+        !Number.isFinite(view.zoom)||view.zoom<MIN_ZOOM||view.zoom>MAX_ZOOM) return;
+    if(manualView)setFollow(false);
+    zoom=view.zoom;
+    preferredZoom=Number.isFinite(view.preferredZoom)?
+      Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,view.preferredZoom)):zoom;
+    centerOn(...view.center);
+    updateZoom();
+    refresh(true);
+  }
+  function focus(u,v) {
+    if(manualView) return;
+    centerOn(u,v);
+    refresh(true);
+  }
+
   return {
-    screen, world, resize, fit, setLimits,
+    snapshot,restore,focus, project, screen, world, resize, fit, resetView, setLimits, setFollow, track,
     get width() { return width; },
     get height() { return height; },
+    followZoom: FOLLOW_ZOOM,
     get zoom() { return zoom; }
   };
 }

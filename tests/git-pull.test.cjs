@@ -1,0 +1,168 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const {join} = require('node:path');
+
+const script = fs.readFileSync(join(__dirname, '../server.py'), 'utf8')
+  .match(/RELOAD = """\n<script>([\s\S]*?)<\/script>/)[1];
+
+function setup({result, statusCode=200, unavailable=false, token='local-token',confirmed=true,versions=[]}={}) {
+  let click, stopClick, reloads=0, nextTimer=0, confirmations=0;
+  const calls=[],timers=new Map();
+  const button={hidden:true,disabled:false,addEventListener(type,fn){assert.equal(type,'click');click=fn;},
+    setAttribute(key,value){this[key]=value;}};
+  const stopButton={hidden:true,disabled:false,addEventListener(type,fn){assert.equal(type,'click');stopClick=fn;},
+    setAttribute(key,value){this[key]=value;}};
+  const status={hidden:true,textContent:''};
+  const overlay={hidden:true,setAttribute(key,value){this[key]=value;}};
+  vm.runInNewContext(script,{
+    document:{currentScript:{dataset:{version:'initial',pullToken:token}},
+      getElementById:id=>id==='gitPull'?button:id==='serverStop'?stopButton:id==='gitPullOverlay'?overlay:status},
+    window:{confirm(){confirmations++;return confirmed;}},
+    location:{reload(){reloads++;}},
+    setTimeout(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id;},
+    clearTimeout(id){timers.delete(id);},
+    fetch:async(url,options)=>{
+      calls.push({url,options});
+      if(url==='/__version'){
+        const value=versions.length?versions.shift():'initial';
+        if(value==='offline')throw new Error('Server offline');
+        return {ok:value!=='busy',text:async()=>value};
+      }
+      if(unavailable)throw new Error('Server tidak tersedia');
+      return {ok:statusCode===200,json:async()=>result};
+    }
+  });
+  async function fire(delay){
+    const found=[...timers.entries()].find(([,t])=>t.delay===delay);
+    assert.ok(found,'timer '+delay);
+    timers.delete(found[0]);await found[1].fn();
+  }
+  return {button,stopButton,status,overlay,calls,click,stopClick,fire,reloads:()=>reloads,confirmations:()=>confirmations};
+}
+
+test('pull hanya saat klik, memakai token dan POST; reload setelah commit berubah',async()=>{
+  const a=setup({result:{ok:true,updated:true,message:'Pull berhasil.'}});
+  assert.equal(a.button.hidden,false);
+  assert.equal(a.calls.length,0);
+  await a.fire(700);
+  assert.deepEqual(a.calls.map(c=>c.url),['/__version']);
+  const pending=a.click();
+  assert.equal(a.button.disabled,true);
+  assert.equal(a.button['aria-busy'],'true');
+  assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'false');
+  assert.equal(a.status.hidden,true);
+  await a.click(); // klik berulang tidak menambah request
+  await pending;
+  const posts=a.calls.filter(c=>c.url==='/__git_pull');
+  assert.equal(posts.length,1);
+  assert.equal(posts[0].options.method,'POST');
+  assert.equal(posts[0].options.headers['X-Kanvas-Pull-Token'],'local-token');
+  assert.equal(a.status.textContent,'Pull berhasil.');
+  assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'true');
+  await a.fire(700);
+  assert.equal(a.calls.length,2); // auto-reload ditahan ketika pull
+  await a.fire(500);
+  assert.equal(a.reloads(),1);
+});
+
+test('pull tanpa commit baru atau gagal tidak reload dan ikon aktif kembali',async()=>{
+  for(const options of [
+    {result:{ok:true,updated:false,message:'Sudah terbaru.'}},
+    {result:{ok:false,message:'Ada perubahan lokal.'},statusCode:409},
+    {unavailable:true}
+  ]){
+    const a=setup(options);
+    await a.click();
+    assert.equal(a.reloads(),0);
+    assert.equal(a.button.disabled,false);
+    assert.equal(a.button['aria-busy'],'false');
+    assert.equal(a.overlay.hidden,true);assert.equal(a.status.hidden,false);
+    await a.fire(6500);
+    assert.equal(a.status.hidden,true);
+  }
+});
+
+test('tanpa token server tidak mengaktifkan ikon pull',()=>{
+  const a=setup({token:''});
+  assert.equal(a.button.hidden,true);
+  assert.equal(a.stopButton.hidden,true);
+  assert.equal(a.click,undefined);
+  assert.equal(a.calls.length,0);
+});
+
+test('stop meminta konfirmasi; batal tidak mengirim request server',async()=>{
+  const a=setup({confirmed:false});
+  assert.equal(a.stopButton.hidden,false);
+  await a.stopClick();
+  assert.equal(a.confirmations(),1);
+  assert.equal(a.calls.length,0);
+  assert.equal(a.stopButton.disabled,false);
+});
+
+test('stop berhasil menonaktifkan pull dan polling tanpa menutup atau reload halaman',async()=>{
+  const a=setup({result:{ok:true,message:'Server berhenti.'}});
+  const stopping=a.stopClick();
+  assert.equal(a.button.disabled,true);assert.equal(a.stopButton.disabled,true);
+  await a.click();
+  await stopping;
+  assert.equal(a.calls.length,1);
+  assert.equal(a.calls[0].url,'/__server_stop');
+  assert.equal(a.calls[0].options.method,'POST');
+  assert.equal(a.calls[0].options.headers['X-Kanvas-Pull-Token'],'local-token');
+  assert.match(a.status.textContent,/Server berhenti/);
+  assert.equal(a.button.disabled,true);assert.equal(a.stopButton.disabled,true);
+  await a.fire(700);
+  assert.equal(a.calls.length,1);
+  assert.equal(a.reloads(),0);
+});
+
+test('stop ditolak saat pull berjalan atau server tidak dapat dihentikan',async()=>{
+  const a=setup({result:{ok:true,updated:false,message:'Tidak ada commit baru'}});
+  const p=a.click();
+  assert.equal(a.stopButton.disabled,true);
+  await a.stopClick();await p;
+  assert.equal(a.confirmations(),0);
+  assert.equal(a.calls.length,1);
+  assert.equal(a.stopButton.disabled,false);
+  const b=setup({result:{ok:false,message:'Pull sedang berjalan.'},statusCode:409});
+  await b.stopClick();
+  assert.equal(b.button.disabled,false);
+  assert.equal(b.stopButton.disabled,false);
+  assert.match(b.status.textContent,/Pull sedang berjalan/);
+});
+
+test('perubahan server menunggu instance baru sebelum reload, tidak membuka tab baru',async()=>{
+  const a=setup({result:{ok:true,updated:true,restart:true,message:'Server sedang restart…'},
+    versions:['busy','offline','initial','new-instance']});
+  await a.click();
+  assert.equal(a.reloads(),0);
+  assert.equal(a.button.disabled,true);assert.equal(a.stopButton.disabled,true);
+  assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'false');
+  for(let i=0;i<3;i++){await a.fire(500);assert.equal(a.reloads(),0);}
+  await a.fire(500);
+  assert.equal(a.reloads(),1);
+  assert.equal(a.calls.filter(c=>c.url==='/__git_pull').length,1);
+});
+
+test('sintaks server tidak valid mempertahankan halaman dan menghentikan auto-reload',async()=>{
+  const a=setup({result:{ok:true,updated:true,restartBlocked:true,message:'Server lama tetap berjalan.'}});
+  await a.click();
+  assert.equal(a.reloads(),0);
+  assert.equal(a.button.disabled,false);
+  assert.match(a.status.textContent,/Server lama/);assert.equal(a.overlay.hidden,true);
+  await a.fire(700);
+  assert.equal(a.calls.length,1);
+});
+
+test('restart yang terlalu lama memberi pesan pemulihan tanpa reload halaman offline',async()=>{
+  const a=setup({result:{ok:true,updated:true,restart:true,message:'Restart…'},versions:Array(61).fill('offline')});
+  await a.click();
+  for(let i=0;i<61;i++)await a.fire(500);
+  assert.equal(a.reloads(),0);
+  assert.equal(a.button.disabled,false);
+  assert.match(a.status.textContent,/Server belum kembali/);assert.equal(a.overlay.hidden,true);
+});

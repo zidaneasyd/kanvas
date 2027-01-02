@@ -30,7 +30,7 @@ test('hasil yang sama dengan poligon sebelumnya diacak ulang', () => {
   assert.notEqual(JSON.stringify(first), JSON.stringify(next));
 });
 
-test('poligon mengikuti grid tanpa persilangan dan dibatasi 64 × 64 petak', () => {
+test('poligon mengikuti grid tanpa persilangan dan default dibatasi 96 × 96 petak', () => {
   const {random, area} = loadPolygon();
   const center = [-13.2, 27.7];
   for (let n = 0; n < 500; n++) {
@@ -39,7 +39,7 @@ test('poligon mengikuti grid tanpa persilangan dan dibatasi 64 × 64 petak', () 
     for (const axis of [0, 1]) {
       const values = points.map(p => p[axis]);
       const min = Math.min(...values), max = Math.max(...values);
-      assert.ok(max - min <= 64);
+      assert.ok(max - min <= 96);
       assert.equal(Math.round((min + max) / 2), Math.round(center[axis]));
     }
 
@@ -57,7 +57,7 @@ test('poligon mengikuti grid tanpa persilangan dan dibatasi 64 × 64 petak', () 
         v += Math.sign(y - v);
       }
     }
-    assert.ok(area(points) > 0 && area(points) <= 4096);
+    assert.ok(area(points) > 0 && area(points) <= 96**2);
   }
 });
 
@@ -87,8 +87,41 @@ test('variasi tapak desa dan kota memiliki jalan keluar pada sisi berlawanan', (
     if (coverage > 0.45) dense = true;
     if (coverage < 0.3) sparse = true;
   }
-  assert.deepEqual(maxima, [64, 64]);
+  assert.deepEqual(maxima, [96, 96]);
   assert.ok(elongated && dense && sparse);
+});
+
+test('semua preset dan ukuran custom menghasilkan kontur bervariasi, terhubung dan sesuai batas',()=>{
+  const p=loadPolygon();
+  const maps=vm.runInNewContext(readFileSync(join(__dirname,'../js/world/maps.js'),'utf8')+'\nWorldMaps',{Polygon:p});
+  for(const size of [...p.presets.map(n=>[n,n]),[8,128],[128,8],[37,79],[9,11]]) {
+    const distinct=new Set();let previous=null;
+    for(let i=0;i<12;i++) {
+      const points=p.random([-12,37],previous,size);
+      assert.ok(maps.validContour(points),'kontur tidak valid '+size);
+      assert.ok(points.length>=8);
+      for(const axis of [0,1]) {
+        const ns=points.map(q=>q[axis]);
+        assert.ok(Math.max(...ns)-Math.min(...ns)<=size[axis]);
+        assert.equal(Math.round((Math.max(...ns)+Math.min(...ns))/2),[-12,37][axis]);
+      }
+      const {contains}=p.interiorGrid(points);
+      const first=points.find(([u,v])=>contains(u,v));
+      assert.ok(first);
+      const seen=new Set([first.join()]),queue=[first];
+      for(let j=0;j<queue.length;j++) {
+        const [u,v]=queue[j];
+        for(const q of [[u+1,v],[u-1,v],[u,v+1],[u,v-1]])if(contains(...q)&&!seen.has(q.join())){
+          seen.add(q.join());queue.push(q);
+        }
+      }
+      assert.equal(seen.size,p.area(points));
+      assert.notEqual(JSON.stringify(points),JSON.stringify(previous));
+      distinct.add(JSON.stringify(points));previous=points;
+    }
+    assert.ok(distinct.size>8,'variasi '+size);
+  }
+  for(const size of [[7,8],[8,129],[8,8.5],[NaN,32],[8],null])assert.throws(()=>p.random([0,0],null,size),/Ukuran map/);
 });
 
 test('garis potongan menyambung tanpa menyeberangi celah bentuk U', () => {
