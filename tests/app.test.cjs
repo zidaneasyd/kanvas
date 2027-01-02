@@ -65,7 +65,7 @@ function loadApp(width = 900, height = 600, storage) {
     stroke(){miniFrames.at(-1).portals.push({points:miniPath.slice(),width:this.lineWidth,style:this.strokeStyle});}
   };
   Object.assign(elements.minimap,{getContext:()=>miniCtx,
-    getBoundingClientRect:()=>({width:Math.min(440,width*0.8,width-45),height:Math.min(320,height*0.54)})});
+    getBoundingClientRect:()=>({width:Math.min(220,width*0.4),height:Math.min(160,height*0.27)})});
   Object.assign(elements.inspectPreview, {width:280,height:220,getContext:() => ({
     clearRect() {}, strokeRect() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {},
     closePath() {}, stroke() {},
@@ -748,8 +748,8 @@ test('M menyembunyikan seluruh minimap tanpa menghentikan gerakan, saat ditampil
   const storage=memoryStorage(fixture());
   const {elements:e,tick,events,miniFrames,sprites}=loadApp(900,600,storage);
   tick(1);
-  assert.equal(e.minimap.width,440);
-  assert.equal(e.minimap.height,320);
+  assert.equal(e.minimap.width,220);
+  assert.equal(e.minimap.height,160);
   const initial=miniFrames.at(-1),count=miniFrames.length;
   press(events,'d');tick(101);
   press(events,'m');

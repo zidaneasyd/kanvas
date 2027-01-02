@@ -121,11 +121,11 @@ Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ul
 
 ## Minimap
 
-Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat, dengan jarak 8 px dari tepi bawah (ditambah safe-area perangkat). Ukuran kanvas 2× dari versi sebelumnya (maksimal 440 × 320 CSS px, responsif terhadap layar). Tekan **M** untuk menyembunyikan atau menampilkan minimap beserta ikonnya; preferensi disimpan bersama proyek dan sesi. Saat tersembunyi, minimap tidak dirender. Siluet seluruh kontur digambar tanpa border dan dengan isian semi-transparan; tidak ada panel latar. Panah biru menunjukkan posisi dan arah hadap karakter (termasuk delapan arah isometrik). Frame putih tipis 1 CSS px menunjukkan area layar kamera aktual.
+Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat, dengan jarak 8 px dari tepi bawah (ditambah safe-area perangkat). Ukuran kanvas maksimal 220 × 160 CSS px, responsif terhadap layar. Tekan **M** untuk menyembunyikan atau menampilkan minimap beserta ikonnya; preferensi disimpan bersama proyek dan sesi. Saat tersembunyi, minimap tidak dirender. Siluet seluruh kontur digambar tanpa border dan dengan isian semi-transparan; tidak ada panel latar. Panah biru menunjukkan posisi dan arah hadap karakter (termasuk delapan arah isometrik). Frame putih tipis 1 CSS px menunjukkan area layar kamera aktual.
 
 Skala minimap mengikuti seluruh map, bukan zoom/pan kamera utama. Frame bergerak dan berubah ukuran sesuai pan, zoom, follow, reset dan resize. Jika viewport lebih besar dari area minimap, frame dipotong pada tepi minimap; jika kamera berada seluruhnya di luar area minimap, frame tidak terlihat. Minimap tetap aktif dalam mode potong. Kanvas minimap tidak menangkap input mouse/touch.
 
-Di sisi kiri minimap terdapat lima ikon kecil berjajar vertikal dan rata bawah tanpa border atau latar: frame layar, panah karakter, penanda portal, Camera Focus (C), dan Ghost (G). Tiga ikon pertama mengatur visibilitas layer minimap secara independen (default aktif), tanpa mengubah karakter, kamera atau portal di kanvas utama. Preferensi layer disimpan di projek JSON dan sesi.
+Di atas minimap terdapat lima ikon kecil berjajar horizontal dan rata kanan tanpa border atau latar: frame layar, panah karakter, penanda portal, Camera Focus (C), dan Ghost (G). Tiga ikon pertama mengatur visibilitas layer minimap secara independen (default aktif), tanpa mengubah karakter, kamera atau portal di kanvas utama. Preferensi layer disimpan di projek JSON dan sesi.
 
 Portal pada map aktif ditandai dengan garis 2 CSS px, enam strip biru-putih bergantian. Penanda mengikuti arah dan titik tengah ruas portal; panjang visual minimal 12 px membantu strip tetap terbaca pada map besar.
 
