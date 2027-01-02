@@ -9,7 +9,6 @@ body { margin: 0; overflow: hidden }
 .controls { display: flex; z-index:2;
   right: calc(4px + env(safe-area-inset-right)) }
 #generatorTools { display:flex; position:relative; align-items:center }
-#tools:not([data-cut=true]) #newMap { position:fixed; top:calc(4px + env(safe-area-inset-top)); left:calc(4px + env(safe-area-inset-left)) }
 #tools[data-cut=true] #generatorTools { position:fixed; top:calc(4px + env(safe-area-inset-top)); left:calc(4px + env(safe-area-inset-left)) }
 #mapSizeToggle { width:16px; margin-left:-4px }
 #mapSizeToggle svg { width:12px; height:12px }
