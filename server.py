@@ -120,7 +120,11 @@ RELOAD = """
   const stopButton = document.getElementById('serverStop');
   const status = document.getElementById('gitPullStatus');
   const overlay = document.getElementById('gitPullOverlay');
+  const message = document.getElementById('gitPullMessage');
+  const progress = document.getElementById('gitPullProgress');
+  const elapsed = document.getElementById('gitPullElapsed');
   let pulling = false, stopping = false, stopped = false, reloadPaused = false, hideTimer;
+  let pullStarted = null, elapsedTimer;
   function show(message, persistent = false) {
     if (!status) return;
     clearTimeout(hideTimer);
@@ -128,17 +132,39 @@ RELOAD = """
     status.hidden = false;
     if (!persistent) hideTimer = setTimeout(() => { status.hidden = true; }, 6500);
   }
-  function loading(active, complete = false, label = 'Memperbarui Kanvas') {
+  function showElapsed() {
+    if (elapsed && pullStarted !== null) {
+      elapsed.textContent = Math.floor((performance.now() - pullStarted) / 1000) + ' detik';
+    }
+  }
+  function tickElapsed() {
+    if (pullStarted === null) return;
+    showElapsed();
+    elapsedTimer = setTimeout(tickElapsed, 1000);
+  }
+  function loading(active, complete = false, label = 'Menarik pembaruan Git…') {
+    clearTimeout(elapsedTimer);
     if (!overlay) return;
     overlay.hidden = !active;
     overlay.setAttribute('data-complete', String(complete));
-    overlay.setAttribute('aria-label', label);
-    if (active && status) status.hidden = true;
+    if (message) message.textContent = label;
+    // Git tidak mengirim persentase: hanya tandai 100% setelah benar-benar selesai.
+    if (complete) progress?.setAttribute('aria-valuenow', '100');
+    else progress?.removeAttribute('aria-valuenow');
+    if (active) {
+      if (status) status.hidden = true;
+      if (pullStarted === null) pullStarted = performance.now();
+      showElapsed();
+      if (!complete) elapsedTimer = setTimeout(tickElapsed, 1000);
+    } else {
+      pullStarted = null;
+    }
   }
   async function waitForRestart(attempt = 0) {
     try {
       const response = await fetch('/__version', {cache: 'no-store'});
       if (response.ok && await response.text() !== initial) {
+        loading(true, true, 'Server siap. Memuat ulang Kanvas…');
         location.reload();
         return;
       }
@@ -175,14 +201,14 @@ RELOAD = """
         if (result.updated) reloadPaused = Boolean(result.restartBlocked);
         show(result.message, Boolean(result.restart || result.restartBlocked));
         if (result.restart) {
-          loading(true, false, 'Menunggu server memulai ulang');
+          loading(true, false, 'Pull berhasil. Menunggu server memulai ulang…');
           // Selama proses lama menghentikan listener, versi mengembalikan 503.
           // Tunggu instance baru sebelum reload agar sesi tab tetap utuh.
           setTimeout(waitForRestart, 500);
           return;
         }
         if (result.updated && !result.restartBlocked) {
-          loading(true, true, 'Pembaruan selesai, memuat ulang');
+          loading(true, true, 'Pembaruan selesai. Memuat ulang Kanvas…');
           // pagehide menyimpan sesi proyek sebelum reload, seperti auto-reload biasa.
           setTimeout(() => location.reload(), 500);
           return;

@@ -9,8 +9,9 @@ const {join} = require('node:path');
 const script = fs.readFileSync(join(__dirname, '../server.py'), 'utf8')
   .match(/RELOAD = """\n<script>([\s\S]*?)<\/script>/)[1];
 
-function setup({result, statusCode=200, unavailable=false, token='local-token',confirmed=true,versions=[]}={}) {
-  let click, stopClick, reloads=0, nextTimer=0, confirmations=0;
+function setup({result, statusCode=200, unavailable=false, token='local-token',confirmed=true,versions=[],deferPull=false}={}) {
+  let click, stopClick, reloads=0, nextTimer=0, confirmations=0, now=0, resolvePull;
+  const pendingPull=deferPull?new Promise(resolve=>{resolvePull=resolve;}):null;
   const calls=[],timers=new Map();
   const button={hidden:true,disabled:false,addEventListener(type,fn){assert.equal(type,'click');click=fn;},
     setAttribute(key,value){this[key]=value;}};
@@ -18,9 +19,14 @@ function setup({result, statusCode=200, unavailable=false, token='local-token',c
     setAttribute(key,value){this[key]=value;}};
   const status={hidden:true,textContent:''};
   const overlay={hidden:true,setAttribute(key,value){this[key]=value;}};
+  const message={textContent:''},elapsed={textContent:''};
+  const progress={setAttribute(key,value){this[key]=value;},removeAttribute(key){delete this[key];}};
+  const elements={gitPull:button,serverStop:stopButton,gitPullOverlay:overlay,gitPullStatus:status,
+    gitPullMessage:message,gitPullElapsed:elapsed,gitPullProgress:progress};
   vm.runInNewContext(script,{
     document:{currentScript:{dataset:{version:'initial',pullToken:token}},
-      getElementById:id=>id==='gitPull'?button:id==='serverStop'?stopButton:id==='gitPullOverlay'?overlay:status},
+      getElementById:id=>elements[id]},
+    performance:{now:()=>now},
     window:{confirm(){confirmations++;return confirmed;}},
     location:{reload(){reloads++;}},
     setTimeout(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id;},
@@ -32,6 +38,7 @@ function setup({result, statusCode=200, unavailable=false, token='local-token',c
         if(value==='offline')throw new Error('Server offline');
         return {ok:value!=='busy',text:async()=>value};
       }
+      if(url==='/__git_pull'&&pendingPull)await pendingPull;
       if(unavailable)throw new Error('Server tidak tersedia');
       return {ok:statusCode===200,json:async()=>result};
     }
@@ -39,9 +46,11 @@ function setup({result, statusCode=200, unavailable=false, token='local-token',c
   async function fire(delay){
     const found=[...timers.entries()].find(([,t])=>t.delay===delay);
     assert.ok(found,'timer '+delay);
-    timers.delete(found[0]);await found[1].fn();
+    timers.delete(found[0]);now+=delay;await found[1].fn();
   }
-  return {button,stopButton,status,overlay,calls,click,stopClick,fire,reloads:()=>reloads,confirmations:()=>confirmations};
+  return {button,stopButton,status,overlay,message,progress,elapsed,calls,click,stopClick,fire,
+    completePull:()=>resolvePull?.(),hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),
+    reloads:()=>reloads,confirmations:()=>confirmations};
 }
 
 test('pull hanya saat klik, memakai token dan POST; reload setelah commit berubah',async()=>{
@@ -55,6 +64,9 @@ test('pull hanya saat klik, memakai token dan POST; reload setelah commit beruba
   assert.equal(a.button['aria-busy'],'true');
   assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'false');
   assert.equal(a.status.hidden,true);
+  assert.match(a.message.textContent,/pembaruan Git/);
+  assert.equal(a.elapsed.textContent,'0 detik');
+  assert.equal(a.progress['aria-valuenow'],undefined);
   await a.click(); // klik berulang tidak menambah request
   await pending;
   const posts=a.calls.filter(c=>c.url==='/__git_pull');
@@ -63,10 +75,31 @@ test('pull hanya saat klik, memakai token dan POST; reload setelah commit beruba
   assert.equal(posts[0].options.headers['X-Kanvas-Pull-Token'],'local-token');
   assert.equal(a.status.textContent,'Pull berhasil.');
   assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'true');
+  assert.match(a.message.textContent,/Pembaruan selesai/);
+  assert.equal(a.progress['aria-valuenow'],'100');
+  assert.equal(a.hasTimer(1000),false);
   await a.fire(700);
   assert.equal(a.calls.length,2); // auto-reload ditahan ketika pull
   await a.fire(500);
   assert.equal(a.reloads(),1);
+});
+
+test('selama respons Git tertunda, pesan dan detik tampil; hasil menghentikan timer',async()=>{
+  for(const result of [{ok:true,updated:false,message:'Sudah terbaru.'},{ok:false,message:'Pull gagal.'}]){
+    const a=setup({result,deferPull:true});
+    const pending=a.click();
+    assert.equal(a.overlay.hidden,false);
+    assert.match(a.message.textContent,/Menarik pembaruan Git/);
+    await a.fire(1000);assert.equal(a.elapsed.textContent,'1 detik');
+    await a.fire(1000);assert.equal(a.elapsed.textContent,'2 detik');
+    assert.equal(a.progress['aria-valuenow'],undefined);
+    assert.equal(a.button.disabled,true);
+    a.completePull();await pending;
+    assert.equal(a.overlay.hidden,true);
+    assert.equal(a.status.textContent,result.message);
+    assert.equal(a.hasTimer(1000),false);
+    assert.equal(a.button.disabled,false);
+  }
 });
 
 test('pull tanpa commit baru atau gagal tidak reload dan ikon aktif kembali',async()=>{
@@ -81,6 +114,7 @@ test('pull tanpa commit baru atau gagal tidak reload dan ikon aktif kembali',asy
     assert.equal(a.button.disabled,false);
     assert.equal(a.button['aria-busy'],'false');
     assert.equal(a.overlay.hidden,true);assert.equal(a.status.hidden,false);
+    assert.equal(a.hasTimer(1000),false);
     await a.fire(6500);
     assert.equal(a.status.hidden,true);
   }
@@ -142,10 +176,29 @@ test('perubahan server menunggu instance baru sebelum reload, tidak membuka tab 
   assert.equal(a.reloads(),0);
   assert.equal(a.button.disabled,true);assert.equal(a.stopButton.disabled,true);
   assert.equal(a.overlay.hidden,false);assert.equal(a.overlay['data-complete'],'false');
+  assert.match(a.message.textContent,/Menunggu server memulai ulang/);
+  assert.equal(a.hasTimer(1000),true);
+  await a.fire(1000);assert.equal(a.elapsed.textContent,'1 detik');
   for(let i=0;i<3;i++){await a.fire(500);assert.equal(a.reloads(),0);}
   await a.fire(500);
   assert.equal(a.reloads(),1);
+  assert.match(a.message.textContent,/Server siap/);
+  assert.equal(a.progress['aria-valuenow'],'100');
+  assert.equal(a.hasTimer(1000),false);
   assert.equal(a.calls.filter(c=>c.url==='/__git_pull').length,1);
+});
+
+test('penghitung waktu berlanjut dari Git pull sampai server baru siap',async()=>{
+  const a=setup({deferPull:true,result:{ok:true,updated:true,restart:true,message:'Restart…'},versions:['new-instance']});
+  const pending=a.click();
+  await a.fire(1000);await a.fire(1000);
+  a.completePull();await pending;
+  assert.equal(a.elapsed.textContent,'2 detik');
+  assert.match(a.message.textContent,/Menunggu server/);
+  await a.fire(1000);assert.equal(a.elapsed.textContent,'3 detik');
+  await a.fire(500);
+  assert.equal(a.reloads(),1);
+  assert.equal(a.hasTimer(1000),false);
 });
 
 test('sintaks server tidak valid mempertahankan halaman dan menghentikan auto-reload',async()=>{
@@ -165,4 +218,5 @@ test('restart yang terlalu lama memberi pesan pemulihan tanpa reload halaman off
   assert.equal(a.reloads(),0);
   assert.equal(a.button.disabled,false);
   assert.match(a.status.textContent,/Server belum kembali/);assert.equal(a.overlay.hidden,true);
+  assert.equal(a.hasTimer(1000),false);
 });

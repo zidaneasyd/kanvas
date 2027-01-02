@@ -131,7 +131,13 @@
   </button>
 </div>
 <output id="gitPullStatus" role="status" hidden></output>
-<div id="gitPullOverlay" role="progressbar" aria-label="Memperbarui Kanvas" hidden><div id="gitPullProgress"></div></div>
+<div id="gitPullOverlay" hidden>
+  <div id="gitPullPanel">
+    <output id="gitPullMessage" role="status" aria-live="polite">Menarik pembaruan Git…</output>
+    <div id="gitPullProgress" role="progressbar" aria-labelledby="gitPullMessage" aria-valuemin="0" aria-valuemax="100"></div>
+    <span id="gitPullElapsed" aria-hidden="true">0 detik</span>
+  </div>
+</div>
 <div id="worldTools" role="group" aria-label="Kontrol dunia">
   <button id="mapsBtn" title="Peta tersimpan" aria-label="Peta tersimpan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg><span id="mapsCount" hidden></span></button>
   <button id="saveMapBtn" disabled title="Simpan peta (Shift+M)" aria-label="Simpan peta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg></button>

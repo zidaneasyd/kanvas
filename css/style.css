@@ -176,7 +176,11 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #gitPullStatus[hidden] { display: none }
 #gitPullOverlay { position:fixed; inset:0; z-index:10; display:grid; place-items:center; background:#12121230; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); touch-action:none }
 #gitPullOverlay[hidden] { display:none }
-#gitPullProgress { width:min(240px,64vw); height:3px; border:0; background:#555; overflow:hidden; position:relative }
+#gitPullPanel { display:grid; justify-items:center; gap:12px; width:min(340px,calc(100vw - 40px));
+  text-align:center; color:#eee; font:14px/1.4 system-ui; text-shadow:0 1px 3px #000 }
+#gitPullMessage { overflow-wrap:anywhere; font-weight:500 }
+#gitPullElapsed { font:12px/1.2 system-ui; font-variant-numeric:tabular-nums; color:#ccc }
+#gitPullProgress { width:min(240px,100%); height:3px; border:0; background:#555; overflow:hidden; position:relative }
 #gitPullProgress::after { content:""; position:absolute; inset:0 auto 0 0; width:35%; background:#bbb; animation:pullProgress 1.3s ease-in-out infinite }
 #gitPullOverlay[data-complete=true] #gitPullProgress::after { width:100%; animation:none }
 @keyframes pullProgress { 0% { transform:translateX(-100%) } 100% { transform:translateX(286%) } }
