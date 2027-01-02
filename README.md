@@ -12,7 +12,7 @@ Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows a
 
 1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.
 2. Gunakan **WASD** atau **tombol panah**. Tekan dua tombol untuk arah diagonal. Kecepatan di bidang peta tetap 5 petak/detik. Saat menyentuh dinding, karakter bisa bergeser mengikuti sisinya. Batas berlaku pada grid penuh dan potongan.
-3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 100%. Tekan lagi untuk memulihkan posisi dan zoom kamera manual sebelumnya. **H** atau ikon tapak menampilkan batas tabrakan segi enam selebar ¾ petak.
+3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 100%. Tekan lagi untuk memulihkan posisi dan zoom kamera manual sebelumnya. **H** atau ikon tapak menampilkan batas tabrakan lingkaran berdiameter ¾ petak (elips 2:1 pada layar).
 
 Contoh format JSON minimal
 
@@ -24,7 +24,7 @@ Contoh format JSON minimal
 }
 ```
 
-Setiap simbol mewakili satu piksel. Titik berarti transparan. Semua baris harus sama panjang. Warna memakai format `#RRGGBB`. Titik kaki berada di tengah bentang piksel berwarna pada baris terbawah yang terisi. Skala gambar 2× sebelum zoom kamera. Saat berjalan ke kiri, gambar dicerminkan terhadap titik kaki. Delapan arah berlaku untuk gerakan. Format ini belum memuat pose arah atau frame animasi.
+Setiap simbol mewakili satu piksel. Titik berarti transparan. Semua baris harus sama panjang. Warna memakai format `#RRGGBB`. Titik kaki berada di tengah bentang piksel berwarna pada baris terbawah yang terisi. Skala asli gambar 1× sebelum zoom kamera: pada zoom 100%, satu piksel JSON menjadi satu piksel layar. Saat berjalan ke kiri, gambar dicerminkan terhadap titik kaki. Delapan arah berlaku untuk gerakan. Format ini belum memuat pose arah atau frame animasi.
 
 Mengganti JSON mempertahankan posisi saat ini. Jika file gagal dibaca, karakter sebelumnya tetap aktif. Mengacak peta akan memindahkan karakter ke titik awal peta baru.
 
@@ -61,7 +61,7 @@ Anatomi masih heuristik geometri: penyempitan di antara bagian lebih lebar dan p
 | `js/character/asset.js` | Memeriksa JSON, menyimpan hasil analisis dan menggambar piksel sekali ke kanvas terpisah. |
 | `js/character/inspector.js` | Menampilkan pratinjau dan statistik analisis tanpa mengubah renderer map. |
 | `js/character/controller.js` | Mengolah input, waktu gerak, posisi, dan arah hadap. |
-| `js/character/collision.js` | Mencari titik awal, menguji lintasan tapak segi enam, dan menghitung pergeseran di dinding. |
+| `js/character/collision.js` | Mencari titik awal, menguji lintasan lingkaran dengan kontak sisi/sudut secara kontinu, dan menghitung pergeseran di dinding. |
 | `js/character/renderer.js` | Menggambar karakter dan tapaknya pada proyeksi kamera. |
 | `js/renderer.js` | Menjadwalkan frame, menggambar grid, sorotan dan poligon, serta mengukur FPS dan durasi gambar. |
 | `js/main.js` | Menghubungkan modul, ukuran kanvas, kepadatan piksel, dan tombol antarmuka. |

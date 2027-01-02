@@ -23,76 +23,117 @@ const CharacterCollision = (() => {
     return position;
   }
 
-  // Potong dua sudut berlawanan dari tapak ¾ petak di bidang (u,v).
-  // Enam sisi dibatasi oleh |u|, |v| dan |u+v|.
-  const radius = 3/8, cap = 1/2, bevel = cap-radius;
-  const footprint = [[-radius,-bevel],[-bevel,-radius],[radius,-radius],
-                     [radius,bevel],[bevel,radius],[-radius,radius]];
+  // Lingkaran sungguhan di bidang grid (u,v), bukan elips di ruang layar.
+  // Radius lama dipertahankan: diameter ¾ petak.
+  const radius = 3/8;
   const epsilon = 1e-8;
-  const wall = {side:0.5+radius, sum:1+cap};
 
-  // Perluas setiap penghalang sebesar tapak, lalu cari waktu masuk
-  // pusat karakter pada ketiga sumbu. Ini juga mencakup kontak sisi.
+  // Minkowski sum petak dan lingkaran: empat sisi lurus dan empat sudut bulat.
+  // Cari waktu kontak paling awal sepanjang lintasan, termasuk kontak sudut.
   function sweep(u, v, du, dv, distance, contains) {
     const endU = u + du*distance, endV = v + dv*distance;
     const left = Math.floor(Math.min(u,endU)-radius);
     const right = Math.floor(Math.max(u,endU)+radius);
     const top = Math.floor(Math.min(v,endV)-radius);
     const bottom = Math.floor(Math.max(v,endV)+radius);
+    const lengthSquared = du*du+dv*dv;
     let hit = null;
+
+    function contact(t, nu, nv) {
+      // Abaikan garis singgung dan gerakan menjauhi dinding.
+      if (t < -epsilon || t > distance+epsilon || du*nu+dv*nv >= -epsilon) return;
+      const at = Math.max(0,Math.min(t,distance));
+      if (!hit || at < hit.at-epsilon) hit = {at,normals:[[nu,nv]]};
+      else if (Math.abs(at-hit.at) <= epsilon) {
+        hit.at = Math.min(hit.at, at);
+        if (!hit.normals.some(([x,y]) => Math.hypot(x-nu,y-nv) < epsilon)) {
+          hit.normals.push([nu,nv]);
+        }
+      }
+    }
+
     for (let a = left; a <= right; a++) {
       for (let b = top; b <= bottom; b++) {
         if (contains(a,b)) continue;
-        const x = u-a-0.5, y = v-b-0.5;
-        let enter = -Infinity, exit = Infinity, axis = 0;
-        for (const [p,s,h,id] of [[x,du,wall.side,1],[y,dv,wall.side,2],[x+y,du+dv,wall.sum,4]]) {
-          if (Math.abs(s) < 1e-12) {
-            if (Math.abs(p) >= h) { exit = -Infinity; break; }
-            continue;
-          }
-          const t = -p/s, span = h/Math.abs(s);
-          const near = t-span;
-          if (near > enter+epsilon) axis = id;
-          else if (Math.abs(near-enter) <= epsilon) axis |= id;
-          enter = Math.max(enter, near);
-          exit = Math.min(exit, t+span);
+
+        // Masuk lewat sisi vertikal atau horizontal (tanpa bagian sudut).
+        if (Math.abs(du)>epsilon) {
+          const sign = Math.sign(du);
+          const t = (a+(sign>0 ? -radius : 1+radius)-u)/du;
+          const y = v+dv*t;
+          if (y >= b-epsilon && y <= b+1+epsilon) contact(t,-sign,0);
         }
-        if (exit <= Math.max(0,enter) || enter > distance) continue;
-        const at = Math.max(0,enter);
-        if (!hit || at < hit.at-epsilon) hit = {at,axis};
-        else if (Math.abs(at-hit.at) <= epsilon) hit.axis |= axis;
+        if (Math.abs(dv)>epsilon) {
+          const sign = Math.sign(dv);
+          const t = (b+(sign>0 ? -radius : 1+radius)-v)/dv;
+          const x = u+du*t;
+          if (x >= a-epsilon && x <= a+1+epsilon) contact(t,0,-sign);
+        }
+
+        // Sudut bulat: persamaan |pusat + arah*t - sudut|² = radius².
+        for (const sx of [-1,1]) for (const sy of [-1,1]) {
+          const x = u-(a+(sx+1)/2), y = v-(b+(sy+1)/2);
+          const projection = x*du+y*dv;
+          const discriminant = projection*projection-lengthSquared*(x*x+y*y-radius*radius);
+          if (discriminant <= 0) continue;
+          const t = (-projection-Math.sqrt(discriminant))/lengthSquared;
+          if (t < -epsilon || t > distance+epsilon) continue;
+          const dx = x+du*t, dy = y+dv*t;
+          if (sx*dx < -epsilon || sy*dy < -epsilon) continue;
+          const length = Math.hypot(dx,dy);
+          contact(t,dx/length,dy/length);
+        }
       }
     }
     return hit;
   }
 
+  // Pilih arah singgung yang paling searah dengan input dan tidak masuk
+  // ke salah satu permukaan penabrak. Normal ganda bisa menjepit karakter.
+  function slide(du,dv,normals) {
+    let best = null, score = epsilon;
+    for (const [nu,nv] of normals) {
+      const dot = du*nu+dv*nv;
+      const x = du-dot*nu, y = dv-dot*nv;
+      const length = Math.hypot(x,y);
+      if (length <= epsilon) continue;
+      const su = x/length, sv = y/length;
+      if (!normals.every(([a,b]) => su*a+sv*b >= -epsilon)) continue;
+      const alignment = su*du+sv*dv;
+      if (alignment > score) {
+        score = alignment;
+        best = [su,sv];
+      }
+    }
+    return best;
+  }
+
+  const sign = n => Math.abs(n)<epsilon ? 0 : Math.sign(n);
+
   function advance(position, motion, distance, contains) {
     let {du,dv} = motion;
+    const length = Math.hypot(du,dv);
+    if (length <= epsilon || distance <= epsilon) return null;
+    du /= length;
+    dv /= length;
     let facing = null;
-    for (let pass = 0; pass < 4 && distance > epsilon; pass++) {
+
+    for (let pass = 0; pass < 8 && distance > epsilon; pass++) {
       const hit = sweep(position.u,position.v,du,dv,distance,contains);
       const step = hit ? Math.max(0,hit.at-epsilon) : distance;
       if (step > epsilon) {
         position.u += du*step;
         position.v += dv*step;
-        facing = {x:Math.sign(du-dv), y:Math.sign(du+dv)};
+        facing = {x:sign(du-dv), y:sign(du+dv)};
       }
       if (!hit) break;
       distance -= hit.at;
-      // Lanjutkan di sepanjang satu sisi, berhenti bila terjepit di sudut.
-      if (hit.axis === 1 && dv) {
-        du = 0;
-        dv = Math.sign(dv);
-      } else if (hit.axis === 2 && du) {
-        du = Math.sign(du);
-        dv = 0;
-      } else if (hit.axis === 4 && du !== dv) {
-        du = Math.sign(du-dv)*Math.SQRT1_2;
-        dv = -du;
-      } else break;
+      const next = slide(du,dv,hit.normals);
+      if (!next) break;
+      [du,dv] = next;
     }
     return facing;
   }
 
-  return {spawn, advance, footprint};
+  return {spawn, advance, radius};
 })();

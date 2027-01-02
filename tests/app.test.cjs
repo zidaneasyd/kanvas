@@ -18,6 +18,7 @@ function loadApp(width = 900, height = 600) {
     drawImage(...args) { sprites.push({args,center:this.center,flip:this.flip,smooth:this.imageSmoothingEnabled}); },
     setTransform() {}, fillRect() {}, closePath() { closed = start; }, fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang boleh diisi"); },
     beginPath() { path = []; closed = null; },
+    ellipse(...args) { path.push(args); },
     moveTo(x, y) { start = path.length; path.push([x, y]); },
     lineTo(x, y) { path.push([x, y]); },
     stroke() { strokes.push([this.strokeStyle, this.lineWidth, path, closed]); }
@@ -272,7 +273,7 @@ test('unggah sebelum map, kamera mengikuti kaki dan kembali ke tampilan manual t
   assert.ok(e.in.disabled && e.out.disabled && e.reset.disabled);
   tick(2);
   assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
-  assert.deepEqual(sprites[0].args.slice(1),[-2,-4,6,4]);
+  assert.deepEqual(sprites[0].args.slice(1),[-1,-2,3,2]);
   assert.equal(sprites[0].smooth,false);
   assert.ok(!pending());
   events.keydown({key:'a',preventDefault() {}});
@@ -299,7 +300,12 @@ test('ganti JSON pada mode potong, kesalahan impor menjaga aset dan acak ulang t
   events.keydown({key:'H',preventDefault() {}});
   const [grid,foot] = tick(1);
   assert.equal(grid[0],'#3b3b3b');
-  assert.equal(foot[2].length,6);
+  assert.equal(foot[2].length,1);
+  const [[fx,fy,rx,ry,rotation,start,end]] = foot[2];
+  assert.ok(Math.hypot(fx-450,fy-300)<1e-6);
+  assert.ok(Math.abs(rx-32*Math.SQRT2*3/8)<1e-6);
+  assert.ok(Math.abs(ry-16*Math.SQRT2*3/8)<1e-6);
+  assert.deepEqual([rotation,start,end],[0,0,2*Math.PI]);
   const original = sprites[0].args[0];
   await uploadCharacter(e,{...pixelAsset,rows:['b']});
   assert.match(e.notice.textContent,/tanpa warna/);
@@ -382,4 +388,27 @@ test('inspeksi mengganti data saat unggah dan menjaga data setelah JSON ditolak'
   assert.equal(e.inspectName.textContent,'Baru');
   assert.equal(previews.length,2);
   assert.match(e.notice.textContent,/tanpa warna/);
+});
+
+
+test('sprite 1× menggunakan ukuran asli dan radius elips mengikuti zoom manual', async () => {
+  const {elements:e, tick, sprites} = loadApp();
+  e.polygon.onclick();
+  await uploadCharacter(e,{name:'Dimensi bebas',palette:{x:'#345678'},rows:['..x..','..x..','..xx.','.....']});
+  e.reset.onclick();
+  e.footprint.onclick();
+  let strokes = tick(10);
+  assert.equal(e.level.value,'200%');
+  assert.deepEqual(sprites[0].args.slice(1),[-6,-6,10,8]);
+  const ellipse = strokes.at(-1)[2][0];
+  assert.deepEqual(ellipse.slice(0,2),sprites[0].center);
+  assert.ok(Math.abs(ellipse[2]-64*Math.SQRT2*3/8)<1e-6);
+  assert.ok(Math.abs(ellipse[2]-2*ellipse[3])<1e-6);
+  e.follow.onclick();
+  strokes = tick(20);
+  assert.equal(e.level.value,'100%');
+  assert.deepEqual(sprites[0].args.slice(1),[-3,-3,5,4]);
+  const followingEllipse = strokes.at(-1)[2][0];
+  assert.ok(Math.abs(ellipse[2]-2*followingEllipse[2])<1e-6);
+  assert.ok(Math.abs(ellipse[3]-2*followingEllipse[3])<1e-6);
 });

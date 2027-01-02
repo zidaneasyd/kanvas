@@ -6,9 +6,23 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const {join} = require('node:path');
 
+const collision = vm.runInNewContext(fs.readFileSync(join(__dirname,'../js/character/collision.js'),'utf8')+'\nCharacterCollision');
+
 const createPlayer = vm.runInNewContext(
   ['collision','controller'].map(file => fs.readFileSync(join(__dirname, '../js/character/',file+'.js'),'utf8')).join('\n')
     + '\ncreateCharacterController');
+
+// Referensi independen: jarak Euclidean pusat ke titik petak terlarang terdekat.
+function assertCircleInside({u,v},contains) {
+  const radius = 3/8;
+  for (let x=Math.floor(u-radius); x<=Math.floor(u+radius); x++) {
+    for (let y=Math.floor(v-radius); y<=Math.floor(v+radius); y++) {
+      if (contains(x,y)) continue;
+      const dx=u-Math.max(x,Math.min(u,x+1)), dy=v-Math.max(y,Math.min(v,y+1));
+      assert.ok(Math.hypot(dx,dy)>=radius-1e-7, 'lingkaran menembus batas: '+[u,v,x,y]);
+    }
+  }
+}
 
 function character(contains) {
   let time = 0;
@@ -21,9 +35,7 @@ function character(contains) {
   function tick(ms = 100) {
     time += ms;
     const state = player.update(time);
-    for (const [du,dv] of [[-3,-1],[-1,-3],[3,-3],[3,1],[1,3],[-3,3]]) {
-      assert.ok(contains(Math.floor(state.u+du/8), Math.floor(state.v+dv/8)), 'tapak keluar dari map');
-    }
+    assertCircleInside(state,contains);
     return state;
   }
   return {hold, tick};
@@ -84,11 +96,12 @@ test('tapak selebar ¾ petak melewati lorong satu petak hingga ujung', () => {
   assert.equal(end.v,0.5);
 });
 
-test('sisi datar hex menyentuh sudut cekung meski keenam titiknya masih di dalam', () => {
+test('lingkaran menyentuh sudut cekung tepat pada radius, bukan batas kotak atau segi enam', () => {
   const {hold,tick} = character((u,v) => u < 1 || v < 1);
   hold('s');
   const end = tick();
-  assert.ok(Math.abs(end.u-0.75)<1e-6 && Math.abs(end.v-0.75)<1e-6);
+  const contact = 1-3/8*Math.SQRT1_2;
+  assert.ok(Math.abs(end.u-contact)<1e-6 && Math.abs(end.v-contact)<1e-6);
   assert.equal(tick().running,false);
 });
 test('delapan arah dari WASD dan panah menjaga kecepatan dunia dan proyeksi 2:1', () => {
@@ -140,4 +153,56 @@ test('ukuran, piksel, transparansi dan titik kaki mengikuti isi JSON', () => {
   assert.throws(() => read({...data,rows:['?']}),/tanpa warna/);
   assert.throws(() => read({...data,rows:['...']}),/transparan/);
   assert.throws(() => read({...data,palette:{'+':'red'}}),/#RRGGBB/);
+});
+
+// Lintasan panjang tidak boleh melompati penghalang, walaupun tujuan valid.
+test('sweep lingkaran menghentikan perpindahan panjang ketika melewati celah', () => {
+  const contains = (u,v) => u !== 1;
+  const position = {u:0.5,v:0.5};
+  collision.advance(position,{du:1,dv:0},10,contains);
+  assert.ok(Math.abs(position.u-(1-collision.radius))<1e-6);
+  assert.equal(position.v,0.5);
+  assertCircleInside(position,contains);
+});
+
+test('garis singgung bebas, kontak sudut bulat meluncur ke arah singgung', () => {
+  const contains = (u,v) => u !== 1 || v !== 1;
+  const tangent = {u:0.2,v:1-collision.radius};
+  collision.advance(tangent,{du:1,dv:0},2,contains);
+  assert.ok(Math.abs(tangent.u-2.2)<1e-7);
+  assert.equal(tangent.v,1-collision.radius);
+  assertCircleInside(tangent,contains);
+
+  const position = {u:0.2,v:0.8};
+  const r = collision.radius;
+  const contactU = 1-Math.sqrt(r*r-0.2*0.2);
+  const step = 1;
+  const left = step-(contactU-position.u);
+  // Normal sudut = (contactU-1, -0.2) / r, singgung ke kanan atas.
+  const expectedU = contactU+left*0.2/r;
+  const expectedV = 0.8+left*(contactU-1)/r;
+  collision.advance(position,{du:1,dv:0},step,contains);
+  assert.ok(Math.abs(position.u-expectedU)<1e-6);
+  assert.ok(Math.abs(position.v-expectedV)<1e-6);
+  assertCircleInside(position,contains);
+});
+
+test('lintasan acak tetap mempertahankan seluruh lingkaran di dalam map', () => {
+  let seed=398245;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/2**32;
+  for(let i=0;i<100;i++) {
+    const tiles = new Set(['0,0']);
+    for(let v=-5;v<=5;v++) for(let u=-5;u<=5;u++) {
+      if(random()<0.76) tiles.add(u+','+v);
+    }
+    const contains=(u,v)=>tiles.has(u+','+v);
+    const position={u:0.5,v:0.5};
+    for(let j=0;j<160;j++) {
+      const angle=random()*2*Math.PI, distance=random()*1.5;
+      const start={...position};
+      collision.advance(position,{du:Math.cos(angle),dv:Math.sin(angle)},distance,contains);
+      assertCircleInside(position,contains);
+      assert.ok(Math.hypot(position.u-start.u,position.v-start.v)<=distance+1e-7);
+    }
+  }
 });

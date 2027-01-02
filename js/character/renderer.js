@@ -7,12 +7,12 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#65e6a3';
     ctx.beginPath();
-    CharacterCollision.footprint.forEach(([du,dv], i) => {
-      const [x,y] = camera.screen(u+du,v+dv);
-      if (i === 0) ctx.moveTo(x,y);
-      else ctx.lineTo(x,y);
-    });
-    ctx.closePath();
+    const [x,y] = camera.screen(u,v);
+    const r = CharacterCollision.radius * Math.SQRT1_2;
+    const [right] = camera.screen(u+r,v-r);
+    const [,bottom] = camera.screen(u+r,v+r);
+    // Proyeksi lingkaran grid: elips 2:1 dengan pusat tepat pada titik kaki.
+    ctx.ellipse(x,y,Math.abs(right-x),Math.abs(bottom-y),0,0,2*Math.PI);
     ctx.stroke();
     ctx.restore();
   }
@@ -20,7 +20,7 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
   const {u, v, facing, appearance} = pose;
   const {image, footX, footY} = appearance;
   const [x,y] = camera.screen(u,v);
-  const scale = 2 * camera.zoom;
+  const scale = camera.zoom;
   if (showFootprint) drawFootprint(ctx,camera,pose);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
