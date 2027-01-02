@@ -1551,3 +1551,26 @@ test('beberapa perpindahan draft disimpan bersama hanya setelah overlap terakhir
   assert.doesNotMatch(e.graphHint.textContent,/belum disimpan/);
   e.graphClose.onclick();a.events.pagehide();assert.deepEqual(storage.snapshot().graphPositions,saved);
 });
+
+test('ikon tambah tersedia sejak pembukaan baru dan membuat map Cut langsung sesuai preset',()=>{
+  const storage=memoryStorage(),a=loadApp(900,600,storage),e=a.elements;
+  a.tick(1);assert.equal(e.newMap.hidden,false);assert.equal(e.cut.hidden,true);
+  e.mapSizeToggle.onclick();e.mapSizePresets.children[0].onclick();
+  e.newMap.onclick();a.tick(2);
+  const s=storage.snapshot().state;
+  assert.equal(s.cropped,true);assert.equal(e.newMap.hidden,false);assert.equal(e.cut.hidden,true);
+  assert.equal(e.polygon.hidden,true);assert.deepEqual(s.mapSize,[8,8]);
+  assert.ok(s.polygon.length>=4);
+  for(const axis of [0,1]){
+    const v=s.polygon.map(p=>p[axis]);assert.ok(Math.max(...v)-Math.min(...v)<=8);
+  }
+});
+
+test('ikon tambah dan gunting tidak tampil bersamaan pada pratinjau atau pemulihan tanpa map',()=>{
+  const a=loadApp();assert.equal(a.elements.newMap.hidden,false);
+  a.elements.polygon.onclick();assert.equal(a.elements.newMap.hidden,true);assert.equal(a.elements.cut.hidden,false);
+  a.elements.cut.onclick();assert.equal(a.elements.newMap.hidden,false);assert.equal(a.elements.cut.hidden,true);
+  const project=fixture();project.state.polygon=null;project.state.mapId=null;project.state.cropped=false;project.state.player=null;
+  const b=loadApp(900,600,memoryStorage(project));
+  assert.equal(b.elements.newMap.hidden,false);assert.equal(b.elements.cut.hidden,true);
+});

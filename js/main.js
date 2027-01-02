@@ -169,7 +169,7 @@
     if(active)mapSize.close();
     for(const control of editing)control.hidden=active;
     cut.hidden=!polygon||active;
-    newMap.hidden=!active;
+    newMap.hidden=Boolean(polygon&&!active);
     tools.setAttribute('data-cut',String(active));
     renderer.setCut(active);
     camera.setLimits(active?polygon:null);
@@ -262,7 +262,7 @@
     anchor=generationAnchor;
   };
   newMap.onclick=()=>{
-    if(!cropped)return;
+    if(!cropped&&polygon)return;
     const next=Polygon.random([0,0],polygon,mapSize.size);
     mapSize.close();portalEditor?.stop();cancelPortalTransition();
     // Mulai map aktif baru dari kamera dan state karakter default. Dunia
