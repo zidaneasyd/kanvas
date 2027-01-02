@@ -6,7 +6,7 @@ function createRenderer(ctx, camera, fps, render, minimap) {
 
   const gridColor = '#3b3b3b';
   const player = createCharacterController(requestDraw);
-  let grid = null, cutGrid = null, showFootprint = false, block = null;
+  let grid = null, cutGrid = null, showFootprint = false;
   let portals=[], preview=null, hover=null, onPose=null, spriteTimer=null;
 
   function setPortals(next) { portals=next||[];minimap.setPortals(portals);requestDraw(); }
@@ -51,7 +51,6 @@ function createRenderer(ctx, camera, fps, render, minimap) {
     polygon = points;
     minimap.setMap(points);
     grid = points ? Polygon.interiorGrid(points) : null;
-    block = WorldObjects.centeredBlock(points, contains);
     if (cutGrid) cutGrid = grid;
     tile=null;portals=[];preview=null;hover=null;
     player.setMap(points, contains, preserveInput);
@@ -169,11 +168,7 @@ function createRenderer(ctx, camera, fps, render, minimap) {
         }
       }
     }
-    // Draw the native solid in the same world space as the character.
-    const behind=block&&pose&&!WorldObjects.characterInFront(block,pose);
-    if(behind) drawCharacter(ctx,camera,pose,showFootprint);
-    if(block) WorldObjects.draw(ctx,camera,block);
-    if(pose&&!behind) drawCharacter(ctx,camera,pose,showFootprint);
+    if(pose) drawCharacter(ctx,camera,pose,showFootprint);
     minimap.draw(pose);
     if (!cutGrid) updateStats(time, performance.now() - start);
     if (pose && onPose) onPose(pose,time);

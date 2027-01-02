@@ -3,7 +3,6 @@
 // Common sprite rendering: a frame is an image plus an anchor in its
 // original pixels, regardless of whether it was uploaded or generated.
 const WorldSprite = (() => {
-  const depth=({u,v})=>u+v;
   function draw(ctx,camera,position,frame,{elevationPx=0,mirror=false,opacity=1,scale=1}={}) {
     const [x,y]=camera.screen(position.u,position.v);
     const factor=camera.zoom*scale;
@@ -16,5 +15,5 @@ const WorldSprite = (() => {
     ctx.drawImage(image,-footX*factor,-footY*factor,image.width*factor,image.height*factor);
     ctx.restore();
   }
-  return {depth,draw};
+  return {draw};
 })();

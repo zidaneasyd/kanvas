@@ -33,7 +33,7 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
   }
   WorldSprite.draw(ctx,camera,pose,frame,{
     elevationPx:pose.heightPx,
-    mirror:pose.visual?pose.visual.mirror:facing.x<0,
+    mirror:pose.visual?pose.visual.mirror:appearance.mirrorWithFacing!==false&&facing.x<0,
     opacity:pose.ghost?0.48:1
   });
 }

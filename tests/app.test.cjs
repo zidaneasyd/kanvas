@@ -10,7 +10,7 @@ const vm = require('node:vm');
 function loadApp(width = 900, height = 600, storage, options={}) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
-  const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [], miniFrames = [], objectSprites = [], drawOrder = [];
+  const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [], miniFrames = [];
   let frame,path,start,closed,now=1,nextTimer=0;
   const timers=new Map();
   const ctx = {
@@ -18,8 +18,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
     scale(x) { this.flip = x < 0; },
     drawImage(...args) {
       const record={args,center:this.center,flip:this.flip,smooth:this.imageSmoothingEnabled,alpha:this.globalAlpha??1};
-      if(args[0].nativeFaces?.length){drawOrder.push('block');objectSprites.push(record);}
-      else{drawOrder.push('character');sprites.push(record);}
+      sprites.push(record);
     },
     setTransform() {}, fillRect() {}, closePath() { closed = start; },
     fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang diisi pada kanvas utama"); },
@@ -115,7 +114,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
   function tick(time) {
     const next = frame;
     now=time;frame = null;
-    strokes.length = sprites.length = objectSprites.length = drawOrder.length = 0;
+    strokes.length = sprites.length = 0;
     next(time);
     return strokes.slice();
   }
@@ -124,7 +123,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
     assert.ok(entry,'timer '+delay+' tidak ditemukan');
     timers.delete(entry[0]);entry[1].fn();
   }
-  return {elements, events, tick, sprites, objectSprites,drawOrder,previews,downloads,miniFrames,graphFrames,resizeGraph:(w,h)=>{graphWidth=w;graphHeight=h;resizeObservers.get(elements.graphCanvas)?.();}, pending: () => Boolean(frame),
+  return {elements, events, tick, sprites,previews,downloads,miniFrames,graphFrames,resizeGraph:(w,h)=>{graphWidth=w;graphHeight=h;resizeObservers.get(elements.graphCanvas)?.();}, pending: () => Boolean(frame),
     idle:()=>fireTimer(),hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),fireTimer};
 }
 
@@ -1114,13 +1113,13 @@ test('paket animasi v2 di aplikasi: satu piksel asli, timer idle hemat, run, pos
   assert.equal(e.inspectDimensions.textContent,'8 × 2 px');
 });
 
-test('minimap otomatis muncul setelah map, tanpa karakter tetap menampilkan siluet dan frame',()=>{
+test('minimap otomatis menampilkan siluet, frame dan panah karakter bawaan setelah map dibuat',()=>{
   const {elements:e,tick,miniFrames,pending}=loadApp();
   tick(0);assert.ok(e.minimap.hidden);assert.equal(miniFrames.length,0);
   e.polygon.onclick();tick(1);
   assert.equal(e.minimap.hidden,false);
   const first=miniFrames.at(-1);
-  assert.equal(first.fills.length,1);
+  assert.equal(first.fills.length,2);
   assert.equal(first.frame.width,1);
   assert.ok(!pending());
   e.cut.onclick();tick(2);
@@ -1563,30 +1562,85 @@ test('beberapa perpindahan draft disimpan bersama hanya setelah overlap terakhir
 });
 
 
-test('sprite native muncul setelah map dibuat, mengikuti zoom/cut dengan frame 32x80 yang dicache',()=>{
-  const a=loadApp();a.tick(1);assert.equal(a.objectSprites.length,0);
+test('karakter bawaan muncul setelah map dibuat, mengikuti zoom/cut dengan frame 32x80 yang dicache',()=>{
+  const a=loadApp();a.tick(1);assert.equal(a.sprites.length,0);
   a.elements.polygon.onclick();a.tick(2);
-  assert.equal(a.objectSprites.length,1);assert.equal(a.sprites.length,0);
-  const sprite=a.objectSprites[0],image=sprite.args[0],zoom=Number(a.elements.level.value.replace('%',''))/100;
+  assert.equal(a.sprites.length,1);
+  const sprite=a.sprites[0],image=sprite.args[0],zoom=Number(a.elements.level.value.replace('%',''))/100;
   assert.equal(image.width,32);assert.equal(image.height,80);assert.equal(image.nativeFaces.length,3);
   assert.equal(sprite.smooth,false);assert.equal(sprite.alpha,1);
   assert.ok(Math.abs(sprite.args[2]+72*zoom)<1);
   assert.ok(Math.abs(sprite.args[4]-80*zoom)<1);
-  a.elements.cut.onclick();a.tick(3);assert.equal(a.objectSprites[0].args[0],image);
+  a.elements.cut.onclick();a.tick(3);assert.equal(a.sprites[0].args[0],image);
   a.elements.in.onclick();a.tick(4);
-  const z=Number(a.elements.level.value.replace('%',''))/100,after=a.objectSprites[0];
+  const z=Number(a.elements.level.value.replace('%',''))/100,after=a.sprites[0];
   assert.equal(after.args[0],image);
   assert.ok(Math.abs(after.args[4]-80*z)<1);
-  a.elements.newMap.onclick();a.tick(5);assert.equal(a.objectSprites[0].args[0],image);
+  a.elements.newMap.onclick();a.tick(5);assert.equal(a.sprites[0].args[0],image);
 });
 
-test('sprite balok dan karakter di-render dalam urutan kedalaman, posisi/collision asli tetap',()=>{
-  const project=fixture({player:{u:1.5,v:1.5,facing:{x:0,y:1}}});
+test('karakter bawaan bisa bergerak, mengikuti kamera, dan memakai collision sebelum unggah JSON',()=>{
+  const project=fixture();project.character=null;
+  const storage=memoryStorage(project),a=loadApp(900,600,storage),e=a.elements;
+  a.tick(1);
+  assert.equal(a.sprites.length,1);assert.ok(a.sprites[0].args[0].nativeFaces);
+  assert.equal(e.inspect.disabled,true);
+  for(const key of ['follow','footprint','ghostBtn','jumpMode'])assert.equal(e[key].disabled,false);
+  const before=a.sprites[0].center;
+  press(a.events,'a');a.tick(101);
+  assert.ok(a.sprites[0].center[0]<before[0]);
+  assert.equal(a.sprites[0].flip,false);
+  for(let time=201;time<=1601&&a.pending();time+=100)a.tick(time);
+  a.events.keyup({key:'a',preventDefault(){}});a.tick(1610);a.events.pagehide();
+  const {u,v}=storage.snapshot().state.player;
+  assert.ok(u>=0.375-1e-6&&v<=5.625+1e-6);
+  assert.notDeepEqual([u,v],[3,3]);assert.equal(storage.snapshot().character,null);
+  press(a.events,'c');a.tick(1620);assert.deepEqual(a.sprites[0].center,[450,300]);
+});
+
+test('unggah JSON mengganti satu-satunya visual karakter tanpa mengubah posisi, termasuk setelah reload',async()=>{
+  const project=fixture({player:{u:1.5,v:2.5,elevation:2,facing:{x:-1,y:0}}});project.character=null;
   const storage=memoryStorage(project),a=loadApp(900,600,storage);
-  a.tick(1);assert.deepEqual(a.drawOrder,['character','block']);
-  const front=fixture({player:{u:4.5,v:4.5,facing:{x:0,y:1}}});
-  const b=loadApp(900,600,memoryStorage(front));b.tick(1);
-  assert.deepEqual(b.drawOrder,['block','character']);
-  assert.equal(b.objectSprites.length,1);assert.equal(b.sprites.length,1);
-  assert.deepEqual(storage.snapshot().state.player,project.state.player);
+  a.tick(1);assert.equal(a.sprites.length,1);assert.ok(a.sprites[0].args[0].nativeFaces);
+  const before=storage.snapshot().state.player;
+  await uploadCharacter(a.elements,pixelAsset);a.tick(2);
+  assert.equal(a.sprites.length,1);assert.equal(a.sprites[0].args[0].nativeFaces,undefined);
+  assert.equal(a.elements.inspect.disabled,false);assert.deepEqual(storage.snapshot().state.player,before);
+  assert.deepEqual(storage.snapshot().character,pixelAsset);
+  const b=loadApp(900,600,storage);b.tick(3);
+  assert.equal(b.sprites.length,1);assert.equal(b.sprites[0].args[0].nativeFaces,undefined);
+  assert.deepEqual(storage.snapshot().state.player,before);
+});
+
+test('karakter bawaan sprint melalui portal tanpa sprite JSON',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const project=fixture({links:[link],player:{u:5.625-1e-8,v:.7,facing:{x:0,y:1}}});project.character=null;
+  const storage=memoryStorage(project),a=loadApp(900,600,storage);
+  a.tick(1);const image=a.sprites[0].args[0];
+  press(a.events,'x');press(a.events,'s');a.tick(101);
+  assert.ok(a.hasTimer(240));a.tick(341);a.fireTimer(240);
+  assert.equal(storage.snapshot().state.mapId,'B');
+  const spawn=storage.snapshot().state.player;
+  a.tick(391);a.events.pagehide();
+  const sprint=storage.snapshot().state.player;
+  assert.ok(Math.abs(Math.hypot(sprint.u-spawn.u,sprint.v-spawn.v)-1.5)<1e-6);
+  assert.equal(a.sprites.length,1);assert.equal(a.sprites[0].args[0],image);
+  assert.equal(storage.snapshot().character,null);
+});
+
+test('karakter bawaan memakai elevasi, jump dan Ghost pada visual yang sama',()=>{
+  const project=fixture({following:true});project.character=null;
+  const storage=memoryStorage(project),a=loadApp(900,600,storage);
+  a.tick(1);const image=a.sprites[0].args[0];
+  press(a.events,' ');a.tick(161);
+  a.events.keyup({key:' ',preventDefault(){}});if(a.pending())a.tick(261);
+  a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,1);
+  assert.deepEqual(a.sprites[0].center,[450,300]);
+  press(a.events,'j');a.tick(661);a.events.pagehide();
+  assert.equal(storage.snapshot().state.player.elevation,undefined);
+  a.elements.ghostBtn.onclick();a.tick(662);
+  assert.equal(a.sprites[0].alpha,0.48);assert.equal(a.sprites[0].args[0],image);
+  press(a.events,' ');a.tick(812);
+  assert.ok(a.sprites[0].center[1]<300);
+  assert.equal(a.sprites.length,1);assert.equal(a.sprites[0].args[0],image);
 });

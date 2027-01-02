@@ -134,12 +134,13 @@
   animation.onclick=()=>setAnimating(!animating);
 
   const upload=byId('upload');
+  const defaultAppearance=createDefaultCharacter(camera);
   const inspector=createCharacterInspector(byId('inspect'),byId('spriteInspector'),byId('inspectPreview'),
     Object.fromEntries(['name','dimensions','bounds','pixels','center','centroid','foot','silhouette',
       'anatomy','regions','palette','swatches','frame','frameLabel','frameSummary','anchor','anchorLabel','close'].map(key=>[key,byId('inspect'+key[0].toUpperCase()+key.slice(1))])));
   function applyCharacter(raw,asset) {
     rawCharacter=raw;
-    player.setAppearance(asset);inspector.setAsset(asset);
+    player.setAppearance(asset||defaultAppearance);inspector.setAsset(asset);
     upload.title=asset?'Ganti karakter · '+asset.name:'Unggah karakter JSON';
     updateControls();
   }
@@ -358,7 +359,7 @@
   byId('portalTool').onclick=()=>{player.stop();portalEditor.toggle();};
   setMinimapVisibility();
   session=createWorldSession(notify,snapshot);
-  updateControls();
+  applyCharacter(null,null);
   const saved=session.read();
   if(saved) {
     try{applyProject(WorldProject.parse(saved));}

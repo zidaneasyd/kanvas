@@ -20,6 +20,12 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 
 ## Karakter
 
+### Karakter bawaan
+
+Tanpa unggahan JSON, karakter memakai visual balok isometrik abu-abu dengan alas 0,5 × 0,5 petak dan tinggi 64 px pada zoom 100%. Frame Canvas transparan dibuat sekali pada skala 1× dengan anchor alas (16, 72). Karakter muncul pada petak valid terdekat dari pusat map, menggunakan kontrol, collision, sliding, kamera follow, minimap, portal, Ghost dan elevasi yang sama dengan karakter JSON.
+
+Unggahan JSON mengganti visual karakter yang sama, bukan membuat karakter atau objek kedua. Visual bawaan tidak ikut diserialisasi; proyek dengan `character: null` otomatis menggunakan balok. Inspektor sprite hanya tersedia untuk aset JSON yang diunggah.
+
 ### Eksperimen elevasi (branch `elevasion`)
 
 - Mode Jump nonaktif (default): tap Spasi untuk naik satu level (8 piksel pada zoom 100%); tahan Spasi untuk naik mulus pada 50 piksel/detik. Saat dilepas, tinggi menyesuaikan ke level 8 piksel terdekat dalam 100 ms. Z adalah alternatif dengan fungsi yang sama bila kombinasi tombol Spasi dibatasi keyboard. Lepaskan untuk tetap melayang pada level terakhir.
@@ -31,7 +37,7 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 - Level terbang dan mode Jump disimpan untuk pemulihan sesi/proyek; lompatan aktif kembali ke ground saat reload. Membuka map secara manual mereset ketinggian.
 
 
-1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.
+1. Klik ikon poligon untuk membuat peta. Karakter bawaan langsung muncul di petak valid terdekat dari tengah peta. Ikon unggah dapat digunakan kapan saja untuk mengganti visual dengan satu JSON lokal.
 2. Gunakan **WASD** atau **tombol panah**. Tekan dua tombol untuk arah diagonal. Kecepatan normal di bidang peta 5 petak/detik. Tahan **X** sambil bergerak untuk sprint 30 petak/detik (6×); lepaskan X untuk kembali ke kecepatan normal. Saat menyentuh dinding, karakter bisa bergeser mengikuti sisinya. Batas berlaku pada grid penuh dan potongan.
 3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 100%. Tekan lagi untuk memulihkan posisi dan zoom kamera manual sebelumnya. **H** atau ikon tapak menampilkan batas tabrakan lingkaran berdiameter ¾ petak (elips 2:1 pada layar).
 
@@ -190,7 +196,3 @@ Dari folder proyek, jalankan `node --test` dengan Node.js 20 atau lebih baru. Te
 ### World Map: posisi bebas
 
 Proyek v3 menyimpan posisi tampilan masing-masing map sebagai `graphPositions: [{mapId, u, v}]` (offset petak bulat relatif terhadap kontur asli). Slot lama `graphSlots` dimigrasikan menggunakan pitch 136 petak dan pembulatan ke grid terdekat; kontur dan portal gameplay tidak berubah. Peta yang belum mempunyai posisi ditempatkan otomatis dengan jarak awal 8 petak jika memungkinkan. Portal minimal 1 petak; default 3 jika tersedia, atau 1–2 jika ruas lebih pendek. Lebar manual tetap dapat disunting. Posisi bertumpuk tidak pernah masuk snapshot, sesi atau ekspor; tutup modal untuk membatalkan seluruh susunan sementara.
-
-### Objek native (eksperimen)
-
-Setiap kontur map yang aktif menampilkan satu balok Canvas, tanpa gambar eksternal. Alas mengikuti grid U/V (0,5 × 0,5 petak), tinggi 64 px pada zoom 100%, dan diposisikan pada petak valid terdekat dari pusat map. Balok mengikuti kamera, pan dan zoom. Balok dirasterisasi sekali sebagai sprite Canvas transparan 32 × 80 px pada 1×, dengan anchor alas (16, 72). Modul sprite bersama menangani skala, elevasi posisi, opacity, mirror dan urutan kedalaman; visual bawaan dapat diganti frame lain dengan format image/anchor yang sama. Balok masih objek visual, tidak memblokir collision atau membutuhkan data tersendiri dalam JSON proyek.
