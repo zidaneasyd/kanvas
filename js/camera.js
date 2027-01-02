@@ -335,7 +335,7 @@ function createCamera(canvas, onChange) {
   }
 
   return {
-    snapshot,restore,focus, screen, world, resize, fit, setLimits, setFollow, track,
+    snapshot,restore,focus, project, screen, world, resize, fit, setLimits, setFollow, track,
     get width() { return width; },
     get height() { return height; },
     followZoom: FOLLOW_ZOOM,

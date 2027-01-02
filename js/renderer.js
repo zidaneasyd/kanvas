@@ -1,6 +1,6 @@
 'use strict';
 
-function createRenderer(ctx, camera, fps, render) {
+function createRenderer(ctx, camera, fps, render, minimap) {
   const {screen, world} = camera;
   let tile = null, polygon = null, frame = null, animating = false;
 
@@ -49,6 +49,7 @@ function createRenderer(ctx, camera, fps, render) {
 
   function setPolygon(points) {
     polygon = points;
+    minimap.setMap(points);
     grid = points ? Polygon.interiorGrid(points) : null;
     if (cutGrid) cutGrid = grid;
     tile=null;portals=[];preview=null;hover=null;
@@ -168,6 +169,7 @@ function createRenderer(ctx, camera, fps, render) {
       }
     }
     if (pose) drawCharacter(ctx, camera, pose, showFootprint);
+    minimap.draw(pose);
     if (!cutGrid) updateStats(time, performance.now() - start);
     if (pose && onPose) onPose(pose,time);
     // Ketika diam, tidurkan kanvas hingga perubahan frame berikutnya.

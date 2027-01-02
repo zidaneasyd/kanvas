@@ -14,6 +14,7 @@
   <script defer src="js/character/collision.js"></script>
   <script defer src="js/character/controller.js"></script>
   <script defer src="js/character/renderer.js"></script>
+  <script defer src="js/world/minimap.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/world/maps.js"></script>
   <script defer src="js/world/session.js"></script>
@@ -24,6 +25,7 @@
 </head>
 <body>
 <canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera. Gerakkan karakter dengan WASD atau tombol panah. Tekan C untuk mengikuti dan H untuk melihat tapak."></canvas>
+<canvas id="minimap" hidden aria-label="Minimap: map lengkap, posisi dan arah karakter, serta frame kamera"></canvas>
 <div id="tools">
 <button id="cut" hidden title="Potong grid di luar poligon (Esc untuk kembali)" aria-label="Potong grid di luar poligon">
   <svg viewBox="0 0 24 24" aria-hidden="true">

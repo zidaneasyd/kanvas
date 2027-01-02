@@ -9,7 +9,8 @@
     renderer.setTile(tile,cameraChanged);
     if(cameraChanged)changed();
   });
-  const renderer=createRenderer(ctx,camera,byId('fps'),byId('render'));
+  const minimap=createMinimap(byId('minimap'),camera);
+  const renderer=createRenderer(ctx,camera,byId('fps'),byId('render'),minimap);
   const {player}=renderer;
 
   let density;

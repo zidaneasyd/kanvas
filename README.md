@@ -108,6 +108,14 @@ Ekspor dari dialog peta atau Shift+S; impor dari dialog peta. Format `kanvas-pro
 
 Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ulang dari kontur, bukan disimpan dalam salinan data.
 
+## Minimap
+
+Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat. Siluet seluruh kontur digambar tanpa border dan dengan isian semi-transparan; tidak ada panel latar. Panah biru menunjukkan posisi dan arah hadap karakter (termasuk delapan arah isometrik). Frame putih tipis 1 CSS px menunjukkan area layar kamera aktual.
+
+Skala minimap mengikuti seluruh map, bukan zoom/pan kamera utama. Frame bergerak dan berubah ukuran sesuai pan, zoom, follow, reset dan resize. Jika viewport lebih besar dari area minimap, frame dipotong pada tepi minimap; jika kamera berada seluruhnya di luar area minimap, frame tidak terlihat. Minimap tetap aktif dalam mode potong dan tidak menangkap input mouse/touch.
+
+Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketika kontur, ukuran, posisi/arah karakter atau area kamera berubah. Tidak ada timer atau rAF tambahan.
+
 ## Kontrol kanvas
 
 - Seret dengan tombol tengah mouse, jari, atau pena untuk menggeser kamera.
@@ -135,6 +143,7 @@ Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ul
 | `js/character/collision.js` | Mencari titik awal, menguji lintasan lingkaran dengan kontak sisi/sudut secara kontinu, dan menghitung pergeseran di dinding. |
 | `js/character/renderer.js` | Menggambar karakter dan tapaknya pada proyeksi kamera. |
 | `js/renderer.js` | Menjadwalkan frame, menggambar grid, sorotan dan poligon, serta mengukur FPS dan durasi gambar. |
+| `js/world/minimap.js` | Fit kontur lengkap, frame viewport dan panah arah karakter. |
 | `js/world/maps.js` | Model map, identitas, validasi kontur, dan pasangan portal atomik. |
 | `js/world/portal.js` | Snap, editor ruas, kontak collision dan titik keluar. |
 | `js/world/session.js` | Snapshot sesi tab tanpa gambar bitmap. |

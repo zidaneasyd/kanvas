@@ -10,7 +10,7 @@ const vm = require('node:vm');
 function loadApp(width = 900, height = 600, storage) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
-  const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [];
+  const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [], miniFrames = [];
   let frame,path,start,closed,now=1,nextTimer=0;
   const timers=new Map();
   const ctx = {
@@ -55,6 +55,16 @@ function loadApp(width = 900, height = 600, storage) {
     classList: {add() {}, remove() {}},
     setPointerCapture() {}, hasPointerCapture: () => false
   });
+  let miniPath;
+  const miniCtx={
+    setTransform(...matrix){this.matrix=matrix;},
+    clearRect(){miniFrames.push({fills:[],frame:null,matrix:this.matrix});},
+    beginPath(){miniPath=[];},moveTo(x,y){miniPath.push([x,y]);},lineTo(x,y){miniPath.push([x,y]);},
+    closePath(){},fill(){miniFrames.at(-1).fills.push({style:this.fillStyle,points:miniPath.slice()});},
+    strokeRect(...rect){miniFrames.at(-1).frame={rect,width:this.lineWidth,style:this.strokeStyle};}
+  };
+  Object.assign(elements.minimap,{getContext:()=>miniCtx,
+    getBoundingClientRect:()=>({width:Math.min(220,width*0.4),height:Math.min(160,height*0.27)})});
   Object.assign(elements.inspectPreview, {width:280,height:220,getContext:() => ({
     clearRect() {}, strokeRect() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {},
     closePath() {}, stroke() {},
@@ -85,7 +95,7 @@ function loadApp(width = 900, height = 600, storage) {
     assert.ok(entry,'timer '+delay+' tidak ditemukan');
     timers.delete(entry[0]);entry[1].fn();
   }
-  return {elements, events, tick, sprites, previews,downloads, pending: () => Boolean(frame),
+  return {elements, events, tick, sprites, previews,downloads,miniFrames, pending: () => Boolean(frame),
     idle:()=>fireTimer(),hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),fireTimer};
 }
 
@@ -636,4 +646,56 @@ test('paket animasi v2 di aplikasi: satu piksel asli, timer idle hemat, run, pos
   await uploadCharacter(e,{...pack,directionMap:{}});
   assert.match(e.notice.textContent,/delapan arah/);
   assert.equal(e.inspectDimensions.textContent,'8 × 2 px');
+});
+
+test('minimap otomatis muncul setelah map, tanpa karakter tetap menampilkan siluet dan frame',()=>{
+  const {elements:e,tick,miniFrames,pending}=loadApp();
+  tick(0);assert.ok(e.minimap.hidden);assert.equal(miniFrames.length,0);
+  e.polygon.onclick();tick(1);
+  assert.equal(e.minimap.hidden,false);
+  const first=miniFrames.at(-1);
+  assert.equal(first.fills.length,1);
+  assert.equal(first.frame.width,1);
+  assert.ok(!pending());
+  e.cut.onclick();tick(2);
+  assert.equal(e.minimap.hidden,false);
+  assert.ok(!pending());
+});
+
+test('minimap lock pada map, frame berubah sesuai pan/zoom/follow dan panah ikut arah karakter',()=>{
+  const p=fixture({player:{u:20,v:20,facing:{x:0,y:1}}});
+  p.maps[0].polygon=p.state.polygon=[[0,0],[40,0],[40,40],[0,40]];
+  p.state.camera.center=[20,20];p.state.cropped=false;
+  const {elements:e,tick,events,miniFrames,pending}=loadApp(900,600,memoryStorage(p));
+  tick(1);
+  const initial=miniFrames.at(-1);
+  assert.equal(initial.fills.length,2);
+  assert.equal(initial.frame.width,1);
+  const miniCount=miniFrames.length;
+  e.animate.onclick();tick(2);tick(3);
+  assert.equal(miniFrames.length,miniCount); // pulse main grid tidak memicu redraw mini
+  e.animate.onclick();tick(4);assert.ok(!pending());
+  e.in.onclick();tick(5);
+  const zoomed=miniFrames.at(-1);
+  assert.deepEqual(zoomed.fills,initial.fills);
+  assert.ok(zoomed.frame.rect[2]<initial.frame.rect[2]);
+  const mouse={pointerType:'mouse',pointerId:1,isPrimary:true,button:1,timeStamp:6,clientX:400,clientY:300,preventDefault(){}};
+  e.kanvas.onpointerdown(mouse);
+  e.kanvas.onpointermove({...mouse,buttons:4,clientX:450});
+  e.kanvas.onpointerup({...mouse,clientX:450,timeStamp:7});
+  tick(8);
+  const panned=miniFrames.at(-1);
+  assert.deepEqual(panned.fills,initial.fills);
+  assert.ok(panned.frame.rect[0]<zoomed.frame.rect[0]);
+  e.follow.onclick();tick(10);
+  const focused=miniFrames.at(-1);
+  press(events,'d');tick(110);
+  const moved=miniFrames.at(-1);
+  assert.deepEqual(moved.fills[0],initial.fills[0]);
+  assert.notDeepEqual(moved.fills[1].points,focused.fills[1].points);
+  assert.notDeepEqual(moved.frame.rect,focused.frame.rect);
+  const arrow=moved.fills[1].points;
+  assert.ok(arrow[0][0]>arrow[1][0]&&arrow[0][0]>arrow[3][0]); // arah timur
+  events.keyup({key:'d',preventDefault(){}});tick(120);
+  assert.ok(!pending());
 });
