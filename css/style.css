@@ -100,7 +100,13 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 .graph-header small,.graph-footer { color:#aeb9c7; font-size:11px }
 .graph-tools { display:flex; align-items:center; gap:4px; flex-wrap:wrap; max-width:100%; min-width:0 }
 .graph-tools select { max-width:min(160px,42vw); min-width:0; padding:5px; border:1px solid #59616d; background:#252a31; color:#e0e6ef; border-radius:4px }
-#graphOpen { width:auto; padding:0 8px; border-radius:4px; background:#2a3544 }
+#graphEditActions { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+#graphEditActions[hidden] { display:none }
+.graph-editor { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; padding:7px 14px; border-bottom:1px solid #7d899b22; font-size:12px }
+#graphHint { color:#b9d2ea; overflow-wrap:anywhere }
+#graphWidth { width:54px; box-sizing:border-box; padding:4px; border:1px solid #59616d; border-radius:4px; background:#252a31; color:#e0e6ef }
+#graphConnect,#graphCancel { width:auto; height:26px; padding:0 9px; border-radius:4px; background:#2a3544 }
+#graphConnect:not(:disabled) { color:#99d1ff }
 #graphZoomOut,#graphZoomIn,#graphClose { font-size:20px }
 #graphCanvas { display:block; flex:1; min-height:0; width:100%; height:0; cursor:grab; touch-action:none; user-select:none }
 #graphCanvas.drag { cursor:grabbing }

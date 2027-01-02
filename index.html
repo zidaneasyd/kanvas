@@ -21,6 +21,7 @@
   <script defer src="js/world/project.js"></script>
   <script defer src="js/world/portal.js"></script>
   <script defer src="js/world/layout.js"></script>
+  <script defer src="js/world/graph-editor.js"></script>
   <script defer src="js/world/graph.js"></script>
   <script defer src="js/world/ui.js"></script>
   <script defer src="js/main.js"></script>
@@ -126,15 +127,22 @@
     <header class="graph-header">
       <div><h2 id="graphTitle">Sambungan antar-map</h2><small id="graphSummary"></small></div>
       <div class="graph-tools">
-        <select id="graphSelect" aria-label="Pilih map"></select><button id="graphOpen">Buka peta</button>
+        <select id="graphSelect" aria-label="Pilih map"></select>
         <button id="graphZoomOut" title="Perkecil" aria-label="Perkecil">−</button>
         <button id="graphZoomIn" title="Perbesar" aria-label="Perbesar">+</button>
         <button id="graphFit" title="Tampilkan semua" aria-label="Tampilkan semua"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button>
         <button id="graphClose" title="Tutup" aria-label="Tutup">×</button>
       </div>
     </header>
-    <canvas id="graphCanvas" aria-label="Kontur peta dan sambungan portal; klik peta untuk memuatnya"></canvas>
-    <footer class="graph-footer">Seret untuk pan · Roda mouse untuk zoom · Klik peta untuk membukanya</footer>
+    <div class="graph-editor">
+      <span id="graphHint" role="status">Klik ruas kontur untuk membuat portal.</span>
+      <div id="graphEditActions" hidden>
+        <label for="graphWidth">Lebar (petak)</label><input id="graphWidth" type="number" min="1" max="98" step="1" value="2">
+        <button id="graphConnect" disabled>Sambungkan</button><button id="graphCancel">Batal</button>
+      </div>
+    </div>
+    <canvas id="graphCanvas" aria-label="Kontur peta dan sambungan portal; pilih ruas tepi untuk membuat sambungan"></canvas>
+    <footer class="graph-footer">Seret untuk pan · Roda mouse untuk zoom · Klik map untuk memilih · Esc untuk batal/tutup</footer>
   </section>
 </dialog>
 <dialog id="shortcutDialog" aria-labelledby="shortcutTitle">

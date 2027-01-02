@@ -492,7 +492,11 @@ test('capture, dialog daftar, graf dan pemulihan session menjaga map serta kamer
   press(events,'m',{altKey:true});
   assert.ok(e.graphDialog.open&&!e.mapDialog.open);
   assert.equal(e.graphSelect.children.length,2);
-  e.graphSelect.value=first;e.graphSelect.onchange();e.graphOpen.onclick();
+  e.graphSelect.value=first;e.graphSelect.onchange();
+  assert.equal(e.graphDialog.open,true);
+  assert.equal(storage.snapshot().state.mapId,second);
+  e.graphClose.onclick();e.mapsBtn.onclick();
+  e.mapList.children[1].children[0].onclick();
   assert.equal(e.graphDialog.open,false);
   assert.equal(storage.snapshot().state.mapId,first);
   assert.equal(storage.snapshot().state.cropped,true);
@@ -862,7 +866,12 @@ test('graf spasial terpisah, garis portal enam strip, pan/zoom dan pilihan map',
   const stripes=before.strokes.filter(s=>s.width===2);
   assert.equal(stripes.length,12);
   assert.deepEqual(stripes.map(s=>s.style),Array.from({length:12},(_,i)=>i%2?'#f4f7fa':'#2684ff'));
-  assert.equal(before.strokes.filter(s=>s.style==='#579de3b3').length,1);
+  const wire=before.strokes.filter(s=>s.style==='#579de3b3');
+  assert.equal(wire.length,1);
+  for(let i=1;i<wire[0].points.length;i++) {
+    const a=wire[0].points[i-1],b=wire[0].points[i];
+    assert.ok(a[0]===b[0]||a[1]===b[1]);
+  }
   const first=before.fills[0].points;
   e.graphZoomIn.onclick();
   assert.notDeepEqual(graphFrames.at(-1).fills[0].points,first);
@@ -875,19 +884,69 @@ test('graf spasial terpisah, garis portal enam strip, pan/zoom dan pilihan map',
   assert.equal(storage.snapshot().state.mapId,'A');
   press(events,'w');assert.ok(!a.pending());
   e.graphFit.onclick();
-  // Click the center of the second rectangle to load it.
+  // Clicking another map only selects, never recalls it.
   const other=graphFrames.at(-1).fills[1].points;
   const center=other.reduce(([x,y],[u,v])=>[x+u/other.length,y+v/other.length],[0,0]);
   const click={...p,clientX:center[0],clientY:center[1]};
   e.graphCanvas.listeners.pointerdown(click);e.graphCanvas.listeners.pointerup(click);
-  assert.equal(e.graphDialog.open,false);assert.equal(storage.snapshot().state.mapId,'B');
+  assert.equal(e.graphDialog.open,true);assert.equal(e.graphSelect.value,'B');assert.equal(storage.snapshot().state.mapId,'A');
 });
 
 test('graf kosong bisa ditutup tanpa membuka daftar atau mengubah dunia',()=>{
   const a=loadApp();a.tick(0);press(a.events,'m',{altKey:true});
   assert.ok(a.elements.graphDialog.open&&!a.elements.mapDialog.open);
   assert.match(a.elements.graphSummary.textContent,/Belum ada/);
-  assert.equal(a.elements.graphOpen.disabled,true);
+  assert.equal(a.elements.graphSelect.disabled,true);assert.equal(a.elements.graphConnect.disabled,true);
   a.elements.graphFit.onclick();a.elements.graphClose.onclick();
   assert.equal(a.elements.graphDialog.open,false);
+});
+
+test('Alt+M: pilih ruas, atur lebar, klik map tujuan, simpan portal tanpa pindah map',()=>{
+  const storage=memoryStorage(fixture()),a=loadApp(900,600,storage);
+  const {elements:e,events,graphFrames}=a;a.tick(1);
+  const before=storage.snapshot().state;
+  press(events,'m',{altKey:true});
+  const clickAt=([clientX,clientY])=>{
+    const p={button:0,pointerId:1,clientX,clientY,preventDefault(){}};
+    e.graphCanvas.listeners.pointerdown(p);e.graphCanvas.listeners.pointerup(p);
+  };
+  const center=points=>points.reduce(([x,y],[u,v])=>[x+u/points.length,y+v/points.length],[0,0]);
+  const [from,to]=graphFrames.at(-1).fills.map(f=>f.points);
+  const midpoint=center([from[1],from[2]]);
+  e.graphCanvas.listeners.pointermove({clientX:midpoint[0],clientY:midpoint[1]});
+  assert.ok(graphFrames.at(-1).strokes.some(s=>s.width===3));
+  clickAt(midpoint);
+  assert.equal(e.graphEditActions.hidden,false);assert.equal(e.graphConnect.disabled,true);
+  e.graphWidth.value='3';e.graphWidth.oninput();
+  clickAt(center(to));
+  assert.equal(e.graphConnect.disabled,false);
+  assert.equal(storage.snapshot().links.length,0);
+  const preview=graphFrames.at(-1).strokes.find(s=>s.style==='#fbbf72'&&s.width===1.5);
+  assert.ok(preview);
+  e.graphConnect.onclick();
+  const saved=storage.snapshot();
+  assert.equal(saved.links.length,1);
+  const link=saved.links[0];
+  assert.equal(link.a.mapId,'A');assert.equal(link.b.mapId,'B');
+  for(const endpoint of [link.a,link.b])assert.equal(Math.hypot(endpoint.segment[2]-endpoint.segment[0],endpoint.segment[3]-endpoint.segment[1]),3);
+  assert.equal(saved.state.mapId,'A');assert.deepEqual(saved.state.player,before.player);
+  assert.deepEqual(saved.state.camera,before.camera);
+  assert.equal(e.graphDialog.open,true);assert.equal(e.graphSummary.textContent,'2 peta · 1 sambungan');
+  assert.equal(e.graphEditActions.hidden,true);
+  e.graphClose.onclick();a.tick(2);
+  assert.equal(a.miniFrames.at(-1).portals.length,6);
+});
+
+test('batal membuat portal dari graf tidak menyimpan pasangan',()=>{
+  const storage=memoryStorage(fixture()),a=loadApp(900,600,storage);a.tick(1);
+  press(a.events,'m',{altKey:true});
+  const [p,q]=a.graphFrames.at(-1).fills[0].points;
+  const evt={button:0,pointerId:1,clientX:(p[0]+q[0])/2,clientY:(p[1]+q[1])/2,preventDefault(){}};
+  a.elements.graphCanvas.listeners.pointerdown(evt);a.elements.graphCanvas.listeners.pointerup(evt);
+  assert.equal(a.elements.graphEditActions.hidden,false);
+  a.elements.graphSelect.value='B';a.elements.graphSelect.onchange();
+  assert.equal(a.elements.graphConnect.disabled,false);
+  a.elements.graphCancel.onclick();
+  assert.equal(a.elements.graphEditActions.hidden,true);
+  assert.equal(storage.snapshot().links.length,0);
 });

@@ -4,6 +4,7 @@
 const WorldLayout = (() => {
   const GAP=3;
   const project=([u,v])=>[u-v,(u+v)*0.5];
+  const unproject=([x,y])=>[y+x/2,y-x/2];
   const midpoint=s=>[(s[0]+s[2])/2,(s[1]+s[3])/2];
   const bounds=points=>points.reduce((b,[x,y])=>({
     left:Math.min(b.left,x),right:Math.max(b.right,x),
@@ -15,6 +16,7 @@ const WorldLayout = (() => {
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
   const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
   const distance=(a,b)=>Math.hypot(...project(sub(a,b)));
+  const manhattan=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);
   const offsetBox=(b,t)=>({left:b.left+t[0],right:b.right+t[0],top:b.top+t[1],bottom:b.bottom+t[1]});
   const overlap=(a,b)=>a.left<b.right+GAP&&a.right>b.left-GAP&&a.top<b.bottom+GAP&&a.bottom>b.top-GAP;
   // Strict crossing: shared endpoints and collinear contact aren't crossings.
@@ -46,6 +48,85 @@ const WorldLayout = (() => {
     const [u,v]=midpoint(seg);
     const n=seg[0]===seg[2]?[1,0]:[0,1];
     return contains(map.polygon,u+n[0]*0.25,v+n[1]*0.25)?mul(n,-1):n;
+  }
+
+  // A horizontal/vertical wire is evaluated on the exact projected silhouette.
+  // Measure only interior overlap (a tangent at the contour is not a collision).
+  function interiorLength(a,b,m) {
+    const horizontal=a[1]===b[1],axis=horizontal?0:1,other=1-axis;
+    const lo=Math.min(a[axis],b[axis]),hi=Math.max(a[axis],b[axis]),fixed=a[other];
+    const r=m.box;
+    const range=horizontal?[r.left,r.right,r.top,r.bottom]:[r.top,r.bottom,r.left,r.right];
+    if(lo>=range[1]||hi<=range[0]||fixed<=range[2]||fixed>=range[3])return 0;
+    const cuts=[];
+    for(let i=0,j=m.points.length-1;i<m.points.length;j=i++) {
+      const p=m.points[j],q=m.points[i];
+      if((p[other]>fixed)!==(q[other]>fixed))cuts.push(p[axis]+(q[axis]-p[axis])*(fixed-p[other])/(q[other]-p[other]));
+    }
+    cuts.sort((x,y)=>x-y);
+    let total=0;
+    for(let i=0;i+1<cuts.length;i+=2)total+=Math.max(0,Math.min(hi,cuts[i+1])-Math.max(lo,cuts[i]));
+    return total;
+  }
+  function simplify(points) {
+    const out=[];
+    for(const p of points) {
+      const last=out.at(-1);
+      if(last&&last[0]===p[0]&&last[1]===p[1])continue;
+      const previous=out.at(-2);
+      if(previous&&((previous[0]===last[0]&&last[0]===p[0])||(previous[1]===last[1]&&last[1]===p[1])))out.pop();
+      out.push(p);
+    }
+    return out;
+  }
+  function route(a,b,obstacles,previous=[]) {
+    const [ax,ay]=a,[bx,by]=b,margin=1.5;
+    const near=obstacles.filter(m=>m.box.left<=Math.max(ax,bx)+12&&m.box.right>=Math.min(ax,bx)-12&&
+      m.box.top<=Math.max(ay,by)+12&&m.box.bottom>=Math.min(ay,by)-12);
+    const overall=bounds([a,b,...obstacles.flatMap(m=>[[m.box.left,m.box.top],[m.box.right,m.box.bottom]])]);
+    const candidates=[],seen=new Set();
+    const push=points=>{
+      const p=simplify(points),key=JSON.stringify(p);
+      if(p.length>=2&&!seen.has(key)){seen.add(key);candidates.push(p);}
+    };
+    push([a,[bx,ay],b]);push([a,[ax,by],b]);
+    const lanes=(axis,middle,min,max)=>{
+      const values=near.flatMap(m=>axis===0?[m.box.left-margin,m.box.right+margin]:[m.box.top-margin,m.box.bottom+margin]);
+      return [...new Set([middle,min-margin,max+margin,...values.sort((x,y)=>Math.abs(x-middle)-Math.abs(y-middle)).slice(0,12)])];
+    };
+    const xs=lanes(0,(ax+bx)/2,overall.left,overall.right),ys=lanes(1,(ay+by)/2,overall.top,overall.bottom);
+    for(const x of xs)push([a,[x,ay],[x,by],b]);
+    for(const y of ys)push([a,[ax,y],[bx,y],b]);
+    // Extra doglegs can escape concave outlines or bypass a third map.
+    for(const x of xs.slice(0,6))for(const y of ys.slice(0,6)) {
+      push([a,[x,ay],[x,y],[bx,y],b]);
+      push([a,[ax,y],[x,y],[x,by],b]);
+    }
+    let best=null,bestScore=Infinity;
+    candidate: for(const p of candidates) {
+      let score=(p.length-2)*3;
+      for(let i=1;i<p.length;i++) {
+        const c=p[i-1],d=p[i];score+=manhattan(c,d);
+        if(score>=bestScore)continue candidate;
+        for(const m of obstacles) {
+          const overlap=interiorLength(c,d,m);
+          if(overlap>1e-8)score+=1000+overlap*100;
+          if(score>=bestScore)continue candidate;
+        }
+        for(const wire of previous)for(let j=1;j<wire.length;j++) {
+          const x=wire[j-1],y=wire[j];
+          if(crosses(c,d,x,y))score+=40;
+          else if((c[0]===d[0]&&x[0]===y[0]&&c[0]===x[0])||(c[1]===d[1]&&x[1]===y[1]&&c[1]===x[1])) {
+            const axis=c[0]===d[0]?1:0;
+            const shared=Math.min(Math.max(c[axis],d[axis]),Math.max(x[axis],y[axis]))-Math.max(Math.min(c[axis],d[axis]),Math.min(x[axis],y[axis]));
+            if(shared>1e-8)score+=25+shared;
+          }
+          if(score>=bestScore)continue candidate;
+        }
+      }
+      if(score<bestScore){bestScore=score;best=p;}
+    }
+    return best||simplify([a,[bx,ay],b]);
   }
 
   function layout(maps,links,activeId=null) {
@@ -80,6 +161,15 @@ const WorldLayout = (() => {
       for(const [local,remote] of near.slice(0,12)) {
         const target=worldMid(remote),ideal=sub(target,local.mid),r=boxOf(remote.node);
         const nrm=remote.normal;
+        // Move along a horizontal/vertical SCREEN axis. Compute the first
+        // translation that separates both UV bounding boxes by at least GAP.
+        for(const direction of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const d=unproject(direction),b=offsetBox(n.box,ideal);
+          const lengths=[d[0]>0?(r.right+GAP-b.left)/d[0]:d[0]<0?(r.left-GAP-b.right)/d[0]:Infinity,
+            d[1]>0?(r.bottom+GAP-b.top)/d[1]:d[1]<0?(r.top-GAP-b.bottom)/d[1]:Infinity];
+          const first=Math.max(GAP,Math.min(...lengths));
+          for(const extra of [0,4,12,24,48])push(add(ideal,mul(d,first+extra)));
+        }
         for(const d of [GAP,8,16,32,64,128]) {
           push(add(ideal,mul(nrm,d)));
           push(add(ideal,mul(local.normal,-d)));
@@ -105,7 +195,10 @@ const WorldLayout = (() => {
         if(!near.length)score+=0.05*distance(p,[0,0]);
         for(const [local,remote] of near) {
           const a=add(local.mid,p),z=worldMid(remote),delta=sub(a,z);
-          score+=distance(a,z);
+          const aa=project(a),zz=project(z),dx=Math.abs(aa[0]-zz[0]),dy=Math.abs(aa[1]-zz[1]);
+          // Prefer a direct orthogonal wire: a slightly longer aligned route
+          // reads better than a short diagonal connection.
+          score+=manhattan(aa,zz)+(dx>1e-8&&dy>1e-8?28+Math.min(dx,dy):0);
           // Penalize wires entering the back of the portal or crossing others.
           score+=Math.max(0,-dot(delta,remote.normal))*1.5+Math.max(0,dot(delta,local.normal))*1.5;
           if(score>=bestScore)continue candidate;
@@ -137,7 +230,14 @@ const WorldLayout = (() => {
     const result=placed.map(n=>({id:n.id,offset:sub(n.pos,n.origin),points:n.points.map(p=>project(add(p,n.pos)))}));
     const connections=valid.map(e=>({id:e.id,a:{mapId:e.a.node.id,point:project(worldMid(e.a)),segment:e.a.segment.map(p=>project(add(p,e.a.node.pos)))},
       b:{mapId:e.b.node.id,point:project(worldMid(e.b)),segment:e.b.segment.map(p=>project(add(p,e.b.node.pos)))}}));
-    return {maps:result,links:connections,bounds:result.length?bounds(result.flatMap(n=>n.points)):null};
+    const obstacles=result.map(m=>({...m,box:bounds(m.points)}));
+    const routed=[];
+    for(const link of connections) {
+      link.path=route(link.a.point,link.b.point,obstacles,routed);
+      routed.push(link.path);
+    }
+    const allPoints=result.flatMap(n=>n.points).concat(connections.flatMap(l=>l.path));
+    return {maps:result,links:connections,bounds:allPoints.length?bounds(allPoints):null};
   }
-  return {layout,project,contains,crosses};
+  return {layout,project,unproject,contains,crosses,route};
 })();
