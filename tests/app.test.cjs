@@ -870,7 +870,7 @@ test('graf spasial terpisah, garis portal enam strip, pan/zoom dan pilihan map',
   assert.equal(wire.length,1);
   for(let i=1;i<wire[0].points.length;i++) {
     const a=wire[0].points[i-1],b=wire[0].points[i];
-    assert.ok(a[0]===b[0]||a[1]===b[1]);
+    assert.ok(Math.abs(Math.abs(b[0]-a[0])-2*Math.abs(b[1]-a[1]))<1e-6);
   }
   const first=before.fills[0].points;
   e.graphZoomIn.onclick();
@@ -949,4 +949,66 @@ test('batal membuat portal dari graf tidak menyimpan pasangan',()=>{
   a.elements.graphCancel.onclick();
   assert.equal(a.elements.graphEditActions.hidden,true);
   assert.equal(storage.snapshot().links.length,0);
+});
+
+test('Alt+M: pilih kabel portal, edit lebar/posisi, pertahankan ID dan hapus dua arah',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link]})),a=loadApp(900,600,storage);a.tick(1);
+  const {elements:e,events,graphFrames}=a,before=storage.snapshot().state;
+  press(events,'m',{altKey:true});
+  const wire=graphFrames.at(-1).strokes.find(s=>s.style==='#579de3b3');
+  const [p,q]=wire.points,click={button:0,pointerId:1,clientX:(p[0]+q[0])/2,clientY:(p[1]+q[1])/2,preventDefault(){}};
+  e.graphCanvas.listeners.pointermove(click);
+  assert.ok(graphFrames.at(-1).strokes.some(s=>s.style==='#fbbf72'&&s.width===2.5));
+  e.graphCanvas.listeners.pointerdown(click);e.graphCanvas.listeners.pointerup(click);
+  assert.equal(e.graphLinkSelect.value,'PRT-1');assert.equal(e.graphLinkActions.hidden,false);
+  e.graphEditLink.onclick();assert.equal(e.graphEditActions.hidden,false);
+  assert.equal(e.graphConnect.textContent,'Simpan perubahan');
+  e.graphWidth.value='4';e.graphWidth.oninput();
+  assert.equal(e.graphConnect.disabled,false);assert.deepEqual(storage.snapshot().links,[link]);
+  // Move source to another side of A without clearing target.
+  const face=graphFrames.at(-1).fills[0].points;
+  const edge={...click,clientX:(face[0][0]+face[1][0])/2,clientY:(face[0][1]+face[1][1])/2};
+  e.graphCanvas.listeners.pointerdown(edge);e.graphCanvas.listeners.pointerup(edge);
+  assert.equal(e.graphConnect.disabled,false);
+  e.graphConnect.onclick();
+  const snapshot=storage.snapshot(),edited=snapshot.links[0];
+  assert.equal(snapshot.links.length,1);assert.equal(edited.id,'PRT-1');assert.notDeepEqual(edited.a.segment,link.a.segment);
+  assert.equal(edited.a.segment[1],0);assert.equal(edited.a.segment[3],0);
+  for(const endpoint of [edited.a,edited.b])assert.equal(Math.hypot(endpoint.segment[2]-endpoint.segment[0],endpoint.segment[3]-endpoint.segment[1]),4);
+  assert.deepEqual(snapshot.state.camera,before.camera);assert.deepEqual(snapshot.state.player,before.player);
+  assert.equal(e.graphDialog.open,true);
+  e.graphLinkSelect.value='PRT-1';e.graphLinkSelect.onchange();e.graphDeleteLink.onclick();
+  assert.equal(storage.snapshot().links.length,1);
+  assert.equal(e.graphDeleteLink.textContent,'Konfirmasi hapus');
+  e.graphDeselectLink.onclick();assert.equal(storage.snapshot().links.length,1);
+  e.graphLinkSelect.value='PRT-1';e.graphLinkSelect.onchange();e.graphDeleteLink.onclick();e.graphDeleteLink.onclick();
+  assert.equal(storage.snapshot().links.length,0);assert.equal(e.graphSummary.textContent,'2 peta · 0 sambungan');
+  assert.equal(storage.snapshot().state.mapId,'A');
+  e.graphClose.onclick();a.tick(2);
+  assert.equal(a.miniFrames.at(-1).portals.length,0);
+});
+
+test('Alt+M: batal edit dan simpan tanpa perubahan menjaga kedua lebar portal impor',()=>{
+  const link={id:'PRT-X',a:{mapId:'A',segment:[6,1.5,6,3]},b:{mapId:'B',segment:[10,11,10,15]}};
+  const storage=memoryStorage(fixture({links:[link]})),a=loadApp(900,600,storage);a.tick(1);
+  const {elements:e,events}=a;press(events,'m',{altKey:true});
+  const select=()=>{e.graphLinkSelect.value=link.id;e.graphLinkSelect.onchange();e.graphEditLink.onclick();};
+  select();assert.equal(e.graphWidth.value,'1.5');e.graphWidth.value='3';e.graphWidth.oninput();
+  e.graphCancel.onclick();assert.deepEqual(storage.snapshot().links,[link]);
+  select();e.graphConnect.onclick();assert.deepEqual(storage.snapshot().links,[link]);
+});
+
+test('editor graf dapat mengganti map tujuan tanpa memindahkan karakter',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const project=fixture({links:[link]});project.maps.push({id:'C',polygon:rect(20,20)});
+  const storage=memoryStorage(project),a=loadApp(900,600,storage);a.tick(1);
+  const {elements:e,events}=a;press(events,'m',{altKey:true});
+  e.graphLinkSelect.value=link.id;e.graphLinkSelect.onchange();e.graphEditLink.onclick();
+  e.graphSelect.value='C';e.graphSelect.onchange();
+  assert.equal(e.graphConnect.disabled,false);assert.deepEqual(storage.snapshot().links,[link]);
+  e.graphConnect.onclick();const updated=storage.snapshot();
+  assert.equal(updated.links.length,1);assert.equal(updated.links[0].id,link.id);
+  assert.deepEqual(updated.links[0].a,link.a);assert.equal(updated.links[0].b.mapId,'C');
+  assert.equal(updated.state.mapId,'A');assert.equal(e.graphDialog.open,true);
 });

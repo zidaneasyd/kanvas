@@ -121,10 +121,10 @@ const WorldMaps = (() => {
       return links.flatMap(link=>link.a.mapId===id?[{id:link.id,segment:link.a.segment,destination:link.b}]:
         link.b.mapId===id?[{id:link.id,segment:link.b.segment,destination:link.a}]:[]);
     }
-    function checkEndpoint(endpoint) {
+    function checkEndpoint(endpoint,ignoreId=null) {
       const map=get(endpoint?.mapId);
       if(!map||!validSegment(endpoint.segment,map.polygon)) throw new Error('Portal harus berada di ruas kontur minimal satu petak.');
-      if(portals(map.id).some(p=>overlap(p.segment,endpoint.segment))) throw new Error('Ruas portal bertumpuk.');
+      if(portals(map.id).some(p=>p.id!==ignoreId&&overlap(p.segment,endpoint.segment))) throw new Error('Ruas portal bertumpuk.');
       return {mapId:map.id,segment:endpoint.segment.slice()};
     }
     function link(a,b,id) {
@@ -140,6 +140,14 @@ const WorldMaps = (() => {
       const record={id,a:aa,b:bb};
       links.push(record);
       return record;
+    }
+    function updateLink(id,a,b) {
+      const index=links.findIndex(l=>l.id===id);
+      if(index<0)throw new Error('Sambungan tidak ditemukan.');
+      if(a?.mapId===b?.mapId)throw new Error('Pilih peta tujuan yang berbeda.');
+      // Validate both endpoints before mutating the pair; retain its identity.
+      const record={id,a:checkEndpoint(a,id),b:checkEndpoint(b,id)};
+      links[index]=record;return record;
     }
     function unlink(id) { links=links.filter(l=>l.id!==id); }
     function remove(id) {
@@ -168,7 +176,7 @@ const WorldMaps = (() => {
         }
       } catch(error) { maps=previous.maps;links=previous.links;throw error; }
     }
-    return {all,get,find,capture,portals,link,unlink,remove,snapshot,replace,allLinks};
+    return {all,get,find,capture,portals,link,updateLink,unlink,remove,snapshot,replace,allLinks};
   }
   return {createStore,validContour,signature,idOf,edges,project,segmentAt,validSegment,overlap,inward,length};
 })();

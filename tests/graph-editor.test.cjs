@@ -33,3 +33,14 @@ test('portal lama menyisakan hanya ruas kosong; lebar tidak dapat melampaui cela
   const a=editor.available(s,spec,1);
   assert.ok(!world.overlap(a.segment,s.portals('A')[0].segment));
 });
+
+test('ruas portal sendiri boleh dipakai ulang saat edit dan klik penanda memilih ID',()=>{
+  const s=create();
+  const link=s.link({mapId:'A',segment:[106,51,106,55]},{mapId:'B',segment:[-20,21,-20,25]});
+  const spec=editor.fromEndpoint(s,link.a);
+  assert.equal(editor.maxWidth(s,spec,link.id),6);
+  assert.deepEqual(json(editor.available(s,spec,4,link.id)),json(link.a));
+  const l=router.layout(s.all(),s.allLinks(),'A'),e=l.links[0];
+  assert.equal(editor.pickLink(l,e.a.point,0.01),link.id);
+  assert.equal(editor.pickLink(l,editor.mid([e.path[0],e.path[1]]),0.01),link.id);
+});

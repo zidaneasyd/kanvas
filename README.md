@@ -97,7 +97,7 @@ Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON 
 | M | Tampilkan/sembunyikan minimap. |
 | Ikon peta | Daftar map tersimpan; pilih untuk membuka dan auto-cut. |
 | Shift + M / ikon tambah | Simpan map aktif tanpa mengubah tampilannya. |
-| Alt + M | Editor sambungan spasial (modal terpisah 95% layar). Klik map hanya memilih. Klik ruas tepi, atur lebar, pilih map atau ruas tujuan, lalu Sambungkan. Seret untuk pan, roda mouse untuk zoom. |
+| Alt + M | Editor sambungan spasial (modal terpisah 95% layar). Klik map hanya memilih. Klik ruas tepi, atur lebar, pilih map atau ruas tujuan, lalu Sambungkan. Klik garis sambungan/penanda portal untuk Edit atau Hapus; perubahan disimpan atomik. Garis sambungan lurus atau berbelok mengikuti sumbu U/V isometrik. Seret untuk pan, roda mouse untuk zoom. |
 | P / ikon portal | Pilih ruas di kontur lalu hubungkan ke ruas di map lain. |
 | G / ikon Ghost | Karakter transparan, melewati batas map; matikan untuk kembali ke posisi valid terdekat. |
 | Shift + S | Ekspor proyek lengkap JSON. |

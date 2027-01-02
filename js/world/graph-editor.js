@@ -26,12 +26,12 @@ const GraphPortal = (() => {
   }
   // Enumerate legal integer starts; existing occupied portal intervals are
   // respected even when imported endpoints use fractional grid coordinates.
-  function available(store,selection,width) {
+  function available(store,selection,width,ignoreId=null) {
     if(!selection||!Number.isInteger(width)||width<1)return null;
     const {mapId,edge,point}=selection;
     const axis=edge[0]===edge[2]?1:0;
     const min=Math.min(edge[axis],edge[axis+2]),max=Math.max(edge[axis],edge[axis+2]);
-    const occupied=store.portals(mapId).map(p=>p.segment);
+    const occupied=store.portals(mapId).filter(p=>p.id!==ignoreId).map(p=>p.segment);
     let best=null,distance=Infinity;
     for(let start=Math.ceil(min);start+width<=max;start++) {
       const seg=edge.slice();seg[axis]=start;seg[axis+2]=start+width;
@@ -41,13 +41,13 @@ const GraphPortal = (() => {
     }
     return best?{mapId,segment:best}:null;
   }
-  function maxWidth(store,selection) {
+  function maxWidth(store,selection,ignoreId=null) {
     if(!selection)return 0;
     for(let w=Math.min(Polygon.maxSize,Math.floor(WorldMaps.length(selection.edge)));w>0;w--)
-      if(available(store,selection,w))return w;
+      if(available(store,selection,w,ignoreId))return w;
     return 0;
   }
-  function nearestTarget(store,layout,source,targetId,width) {
+  function nearestTarget(store,layout,source,targetId,width,ignoreId=null) {
     const gm=layout.maps.find(m=>m.id===targetId),from=layout.maps.find(m=>m.id===source.mapId);
     if(!gm||!from||targetId===source.mapId)return null;
     const target=store.get(targetId),sourcePoint=mid(segmentPoints(from,source.segment));
@@ -55,13 +55,35 @@ const GraphPortal = (() => {
     for(const edge of WorldMaps.edges(target.polygon)) {
       const [a,b]=segmentPoints(gm,edge),q=WorldMaps.project(sourcePoint,[...a,...b]);
       const selection={mapId:targetId,edge,point:toMap(gm,q.point)};
-      const candidate=available(store,selection,width);
+      const candidate=available(store,selection,width,ignoreId);
       if(!candidate)continue;
       const p=mid(segmentPoints(gm,candidate.segment));
-      const d=Math.abs(p[0]-sourcePoint[0])+Math.abs(p[1]-sourcePoint[1]);
+      const aUV=WorldLayout.unproject(p),bUV=WorldLayout.unproject(sourcePoint);
+      const d=Math.abs(aUV[0]-bUV[0])+Math.abs(aUV[1]-bUV[1]);
       if(d<score){score=d;best=selection;}
     }
     return best;
   }
-  return {toGraph,toMap,segmentPoints,mid,snap,available,maxWidth,nearestTarget};
+  function fromEndpoint(store,endpoint) {
+    const s=endpoint.segment,axis=s[0]===s[2]?1:0,other=1-axis;
+    const edge=WorldMaps.edges(store.get(endpoint.mapId).polygon).find(e=>
+      e[other]===e[other+2]&&e[other]===s[other]&&
+      Math.min(e[axis],e[axis+2])<=Math.min(s[axis],s[axis+2])&&
+      Math.max(e[axis],e[axis+2])>=Math.max(s[axis],s[axis+2]));
+    return edge?{mapId:endpoint.mapId,edge,point:mid([s.slice(0,2),s.slice(2)])}:null;
+  }
+  function pickLink(layout,point,tolerance) {
+    let best=null,distance=tolerance;
+    const check=(link,a,b)=>{
+      const q=WorldMaps.project(point,[...a,...b]).point;
+      const d=Math.hypot(point[0]-q[0],point[1]-q[1]);
+      if(d<=distance){distance=d;best=link.id;}
+    };
+    // Existing striped portal segments have priority over adjacent cables.
+    for(const link of layout.links)for(const e of [link.a,link.b])check(link,...e.segment);
+    if(best!==null)return best;
+    for(const link of layout.links)for(let i=1;i<link.path.length;i++)check(link,link.path[i-1],link.path[i]);
+    return best;
+  }
+  return {toGraph,toMap,segmentPoints,mid,snap,available,maxWidth,nearestTarget,fromEndpoint,pickLink};
 })();

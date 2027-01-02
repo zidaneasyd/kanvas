@@ -118,3 +118,17 @@ test('migrasi projek sprite v2 hanya membawa peta dan portal resiprokal, tidak m
   assert.equal(parsed.world.all().length,2);assert.equal(parsed.world.allLinks().length,1);
   assert.equal(parsed.world.portals('A')[0].destination.mapId,'B');
 });
+
+test('edit pair atomik menjaga ID dan menolak overlap portal lain',()=>{
+  const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10)),c=w.capture(box(20,20));
+  const p=w.link({mapId:a.id,segment:[6,1,6,3]},{mapId:b.id,segment:[10,11,10,13]});
+  const q=w.link({mapId:a.id,segment:[6,4,6,6]},{mapId:c.id,segment:[20,21,20,23]});
+  const before=plain(w.snapshot());
+  assert.throws(()=>w.updateLink(p.id,{mapId:a.id,segment:[6,2,6,5]},p.b),/bertumpuk/);
+  assert.throws(()=>w.updateLink(p.id,p.a,{mapId:c.id,segment:[20,22,20,24]}),/bertumpuk/);
+  assert.deepEqual(plain(w.snapshot()),before);
+  const edited=w.updateLink(p.id,{mapId:a.id,segment:[0,2,0,5]},{mapId:c.id,segment:[26,21,26,24]});
+  assert.equal(edited.id,p.id);assert.equal(w.allLinks().length,2);
+  assert.equal(w.portals(b.id).length,0);assert.equal(w.portals(c.id).length,2);
+  assert.equal(w.allLinks()[1].id,q.id);
+});

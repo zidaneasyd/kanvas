@@ -50,7 +50,7 @@ const WorldLayout = (() => {
     return contains(map.polygon,u+n[0]*0.25,v+n[1]*0.25)?mul(n,-1):n;
   }
 
-  // A horizontal/vertical wire is evaluated on the exact projected silhouette.
+  // A U/V-aligned wire is evaluated against the exact grid silhouette.
   // Measure only interior overlap (a tangent at the contour is not a collision).
   function interiorLength(a,b,m) {
     const horizontal=a[1]===b[1],axis=horizontal?0:1,other=1-axis;
@@ -79,7 +79,7 @@ const WorldLayout = (() => {
     }
     return out;
   }
-  function route(a,b,obstacles,previous=[]) {
+  function routeUV(a,b,obstacles,previous=[]) {
     const [ax,ay]=a,[bx,by]=b,margin=1.5;
     const near=obstacles.filter(m=>m.box.left<=Math.max(ax,bx)+12&&m.box.right>=Math.min(ax,bx)-12&&
       m.box.top<=Math.max(ay,by)+12&&m.box.bottom>=Math.min(ay,by)-12);
@@ -129,6 +129,19 @@ const WorldLayout = (() => {
     return best||simplify([a,[bx,ay],b]);
   }
 
+  // Public graph API uses projected points; route on U/V instead, then
+  // project both endpoints and every bend to the same 2:1 isometric grid.
+  function route(a,b,obstacles,previous=[]) {
+    const grid=obstacles.map(m=>{
+      const points=m.points.map(unproject);
+      return {...m,points,box:bounds(points)};
+    });
+    const path=routeUV(unproject(a),unproject(b),grid,previous.map(p=>p.map(unproject))).map(project);
+    // Keep original endpoints exact for fractional imported portal positions.
+    path[0]=a;path[path.length-1]=b;
+    return path;
+  }
+
   function layout(maps,links,activeId=null) {
     const nodes=new Map(maps.map(m=>{
       const b=bounds(m.polygon),origin=[(b.left+b.right)/2,(b.top+b.bottom)/2];
@@ -161,10 +174,10 @@ const WorldLayout = (() => {
       for(const [local,remote] of near.slice(0,12)) {
         const target=worldMid(remote),ideal=sub(target,local.mid),r=boxOf(remote.node);
         const nrm=remote.normal;
-        // Move along a horizontal/vertical SCREEN axis. Compute the first
+        // Move along U or V, never along a screen-horizontal/vertical axis. Compute the first
         // translation that separates both UV bounding boxes by at least GAP.
         for(const direction of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const d=unproject(direction),b=offsetBox(n.box,ideal);
+          const d=direction,b=offsetBox(n.box,ideal);
           const lengths=[d[0]>0?(r.right+GAP-b.left)/d[0]:d[0]<0?(r.left-GAP-b.right)/d[0]:Infinity,
             d[1]>0?(r.bottom+GAP-b.top)/d[1]:d[1]<0?(r.top-GAP-b.bottom)/d[1]:Infinity];
           const first=Math.max(GAP,Math.min(...lengths));
@@ -195,10 +208,9 @@ const WorldLayout = (() => {
         if(!near.length)score+=0.05*distance(p,[0,0]);
         for(const [local,remote] of near) {
           const a=add(local.mid,p),z=worldMid(remote),delta=sub(a,z);
-          const aa=project(a),zz=project(z),dx=Math.abs(aa[0]-zz[0]),dy=Math.abs(aa[1]-zz[1]);
-          // Prefer a direct orthogonal wire: a slightly longer aligned route
-          // reads better than a short diagonal connection.
-          score+=manhattan(aa,zz)+(dx>1e-8&&dy>1e-8?28+Math.min(dx,dy):0);
+          const dx=Math.abs(delta[0]),dy=Math.abs(delta[1]);
+          // Prefer a direct grid-aligned wire over an arbitrary angle.
+          score+=manhattan(a,z)+(dx>1e-8&&dy>1e-8?28+Math.min(dx,dy):0);
           // Penalize wires entering the back of the portal or crossing others.
           score+=Math.max(0,-dot(delta,remote.normal))*1.5+Math.max(0,dot(delta,local.normal))*1.5;
           if(score>=bestScore)continue candidate;
@@ -230,11 +242,12 @@ const WorldLayout = (() => {
     const result=placed.map(n=>({id:n.id,offset:sub(n.pos,n.origin),points:n.points.map(p=>project(add(p,n.pos)))}));
     const connections=valid.map(e=>({id:e.id,a:{mapId:e.a.node.id,point:project(worldMid(e.a)),segment:e.a.segment.map(p=>project(add(p,e.a.node.pos)))},
       b:{mapId:e.b.node.id,point:project(worldMid(e.b)),segment:e.b.segment.map(p=>project(add(p,e.b.node.pos)))}}));
-    const obstacles=result.map(m=>({...m,box:bounds(m.points)}));
+    const obstacles=placed.map(n=>{const points=n.points.map(p=>add(p,n.pos));return {id:n.id,points,box:bounds(points)};});
     const routed=[];
-    for(const link of connections) {
-      link.path=route(link.a.point,link.b.point,obstacles,routed);
-      routed.push(link.path);
+    for(let i=0;i<connections.length;i++) {
+      const edge=valid[i],link=connections[i];
+      const path=routeUV(worldMid(edge.a),worldMid(edge.b),obstacles,routed);
+      routed.push(path);link.path=path.map(project);
     }
     const allPoints=result.flatMap(n=>n.points).concat(connections.flatMap(l=>l.path));
     return {maps:result,links:connections,bounds:allPoints.length?bounds(allPoints):null};

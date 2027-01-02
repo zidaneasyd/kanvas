@@ -26,7 +26,7 @@ function verify(maps,links,out) {
     assert.deepEqual(actual.path.at(-1),actual.b.point);
     for(let i=1;i<actual.path.length;i++) {
       const a=actual.path[i-1],b=actual.path[i];
-      assert.ok((a[0]===b[0])!==(a[1]===b[1]),'connector is horizontal or vertical');
+      assert.ok(Math.abs(b[0]-a[0])>1e-9&&Math.abs(Math.abs(b[0]-a[0])-2*Math.abs(b[1]-a[1]))<1e-8,'connector follows a U/V isometric axis');
     }
   }
   // UV bounding boxes are disjoint (stronger than no footprint overlap).
@@ -40,7 +40,7 @@ test('portal berhadapan ditempatkan tepat segaris dengan jarak minimal',()=>{
   const maps=[rect('A',100,50),rect('B',-10,-20,12,7)];
   const links=[link('p','A',[106,52,106,54],'B',[-10,-18,-10,-16])];
   const out=layout(maps,links,'A');verify(maps,links,out);
-  const {a,b,path}=out.links[0];assert.equal(path.length,2);assert.ok(a.point[0]===b.point[0]||a.point[1]===b.point[1]);
+  const {a,b,path}=out.links[0];assert.equal(path.length,2);assert.ok(Math.abs(Math.abs(b.point[0]-a.point[0])-2*Math.abs(b.point[1]-a.point[1]))<1e-8);
 });
 test('cabang, loop, bentuk cekung dan komponen tanpa portal tetap utuh',()=>{
   const maps=[rect('A',0,0),rect('B',10,10),rect('C',20,20),rect('D',30,30),rect('E',40,40),
@@ -65,8 +65,8 @@ test('layout kosong dan banyak peta tanpa portal',()=>{
 
 test('rute siku-siku mengitari map yang menghalangi garis langsung',()=>{
   const routing=vm.runInContext('WorldLayout',env);
-  const block={points:[[3,-2],[7,-2],[7,2],[3,2]],box:{left:3,right:7,top:-2,bottom:2}};
-  const p=JSON.parse(JSON.stringify(routing.route([0,0],[10,0],[block])));
+  const block={points:[[3,-2],[7,-2],[7,2],[3,2]].map(project)};
+  const p=JSON.parse(JSON.stringify(routing.route(project([0,0]),project([10,0]),[block]).map(routing.unproject)));
   assert.deepEqual(p[0],[0,0]);assert.deepEqual(p.at(-1),[10,0]);assert.ok(p.length>=4);
   for(let i=1;i<p.length;i++) {
     const a=p[i-1],b=p[i];
