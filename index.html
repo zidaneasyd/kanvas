@@ -28,7 +28,7 @@
   <script defer src="js/main.js"></script>
 </head>
 <body>
-<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera. Gerakkan karakter dengan WASD atau tombol panah; Q E V B untuk arah serong langsung. Tahan Spasi atau Z untuk terbang; tekan J untuk mode Jump dan Spasi atau Z untuk melompat. Tekan C untuk mengikuti dan H untuk melihat tapak."></canvas>
+<canvas id="kanvas" aria-label="Grid isometrik. Tekan roda mouse lalu seret, atau geser dengan jari atau pena, gulir untuk zoom, klik tengah dua kali atau tekan 0 untuk mereset kamera. Gerakkan karakter dengan WASD atau tombol panah. Tahan Spasi atau Z untuk terbang; tekan J untuk mode Jump dan Spasi atau Z untuk melompat. Tekan C untuk mengikuti dan H untuk melihat tapak."></canvas>
 <div id="minimapPanel" hidden>
   <div id="minimapTools" role="group" aria-label="Kontrol minimap">
     <button id="miniFrame" title="Sembunyikan frame layar" aria-label="Frame layar minimap" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1"/></svg></button>
@@ -59,7 +59,7 @@
   <button id="serverStop" hidden title="Hentikan server lokal" aria-label="Hentikan server lokal">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.3 5.6a9 9 0 1 0 11.4 0"/></svg>
   </button>
-  <button id="gitPull" hidden title="Git pull (branch aktif)" aria-label="Git pull branch aktif">
+  <button id="gitPull" hidden title="Git pull (Shift+P)" aria-label="Git pull branch aktif" aria-keyshortcuts="Shift+P">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4 1.5-4-2.5-6-3m12 6v-3.9a3.4 3.4 0 0 0-.9-2.6c3-.3 6.2-1.5 6.2-6.7a5.2 5.2 0 0 0-1.4-3.6 4.8 4.8 0 0 0-.1-3.6S17.7 1.3 15 3a13.6 13.6 0 0 0-7 0C5.3 1.3 4.2 1.6 4.2 1.6a4.8 4.8 0 0 0-.1 3.6 5.2 5.2 0 0 0-1.4 3.6c0 5.2 3.2 6.4 6.2 6.7a3.4 3.4 0 0 0-.9 2.6V22"/></svg>
   </button>
   <button id="out" title="Perkecil" aria-label="Perkecil">
@@ -173,8 +173,6 @@
     <header><h2 id="shortcutTitle">Shortcut</h2><button id="shortcutClose" aria-label="Tutup">×</button></header>
     <dl class="shortcut-list">
       <dt>WASD / Panah</dt><dd>Gerak delapan arah</dd>
-      <dt>Q / E / V / B</dt><dd>Serong kiri atas / kanan atas / kiri bawah / kanan bawah</dd>
-      <dt>Numpad 1–9</dt><dd>Arah delapan sisi (kecuali 5)</dd>
       <dt>Tahan X</dt><dd>Sprint 6× lebih cepat</dd>
       <dt>Spasi / Z</dt><dd>Naik level terbang / lompat</dd><dt>J</dt><dd>Toggle Jump</dd>
       <dt>C</dt><dd>Kamera follow 100%</dd><dt>H</dt><dd>Collision lingkaran</dd>
@@ -183,6 +181,7 @@
       <dt>Alt + M</dt><dd>Peta sambungan spasial</dd>
       <dt>Ikon peta</dt><dd>Daftar peta tersimpan</dd><dt>P</dt><dd>Edit portal</dd>
       <dt>Klik kanan portal</dt><dd>Hapus pasangan portal</dd>
+      <dt>Shift + P</dt><dd>Git pull branch aktif</dd>
       <dt>Shift + S</dt><dd>Ekspor proyek JSON</dd><dt>?</dt><dd>Panduan shortcut</dd>
       <dt>Esc</dt><dd>Batal portal / kembali ke grid</dd>
     </dl>

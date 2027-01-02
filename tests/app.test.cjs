@@ -680,21 +680,28 @@ test('pergantian arah saat Space ditahan: arah serong terbaru masuk sebelum tomb
   }
 });
 
-test('arah serong satu tombol Q/E/V/B dan numpad berfungsi sambil menahan Space atau Z',()=>{
-  for(const mode of [false,true])for(const lift of ['Space','KeyZ'])for(const [code,x,y] of [
-    ['KeyQ',-1,-1],['KeyE',1,-1],['KeyV',-1,1],['KeyB',1,1],
-    ['Numpad7',-1,-1],['Numpad9',1,-1],['Numpad1',-1,1],['Numpad3',1,1]
-  ]) {
-    const project=fixture();project.state.jumpMode=mode;
-    const storage=memoryStorage(project),a=loadApp(900,600,storage);a.tick(1);
-    press(a.events,'Unidentified',{code:lift});
+test('tombol arah tambahan Q/E/V/B dan numpad tidak lagi menggerakkan karakter',()=>{
+  const storage=memoryStorage(fixture()),a=loadApp(900,600,storage);a.tick(1);
+  press(a.events,' ',{code:'Space'});
+  for(const code of ['KeyQ','KeyE','KeyV','KeyB','Numpad1','Numpad2','Numpad3','Numpad4','Numpad6','Numpad7','Numpad8','Numpad9'])
     press(a.events,'Unidentified',{code});
-    const lines=a.tick(101),line=lines.find(s=>s[0]==='#2684ff');
-    assert.ok(line&&line[2][1][1]>line[2][0][1],code+'+'+lift);
-    a.events.pagehide();const p=storage.snapshot().state.player;
-    assert.ok(Math.abs(Math.hypot(p.u-3,p.v-3)-.5)<1e-7);
-    assert.equal(Math.sign(p.u-p.v),x);assert.equal(Math.sign(p.u+p.v-6),y);
-  }
+  a.tick(101);a.events.pagehide();
+  const p=storage.snapshot().state.player;
+  assert.deepEqual([p.u,p.v],[3,3]);assert.equal(p.elevation,1);
+});
+
+test('Shift+P memanggil ikon Git pull hanya ketika tersedia; P biasa tetap editor portal',()=>{
+  const a=loadApp(900,600,memoryStorage(fixture())),e=a.elements;a.tick(1);
+  let pulls=0;e.gitPull.onclick=()=>pulls++;
+  const shortcut=options=>press(a.events,'P',{code:'KeyP',shiftKey:true,...options});
+  shortcut();assert.equal(pulls,0); // tombol tersembunyi saat HTML langsung
+  e.gitPull.hidden=false;
+  shortcut();assert.equal(pulls,1);assert.equal(e.portalTool['aria-pressed'],'false');
+  shortcut({repeat:true});shortcut({altKey:true});shortcut({ctrlKey:true});assert.equal(pulls,1);
+  e.gitPull.disabled=true;shortcut();assert.equal(pulls,1);
+  e.gitPull.disabled=false;e.mapsBtn.onclick();shortcut();assert.equal(pulls,1);
+  e.mapClose.onclick();press(a.events,'p',{code:'KeyP'});
+  assert.equal(e.portalTool['aria-pressed'],'true');assert.equal(pulls,1);
 });
 
 test('Z alternatif mendukung sprint, pelepasan salah satu dari dua tombol angkat tidak menghentikan ascent',()=>{

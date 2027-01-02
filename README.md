@@ -12,7 +12,7 @@ Untuk menghentikan server, klik ikon power di toolbar kanan atas, lalu konfirmas
 
 ### Git pull dari Kanvas
 
-Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.pyw` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Saat pull berjalan, halaman diburamkan dengan progress bar abu-abu di tengah. Bar tidak menampilkan persentase karena Git tidak mengirim data progres detail. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
+Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.pyw` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut atau tekan **Shift+P** untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Saat pull berjalan, halaman diburamkan dengan progress bar abu-abu di tengah. Bar tidak menampilkan persentase karena Git tidak mengirim data progres detail. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
 
 Pull ditolak jika ada perubahan staged/unstaged atau file untracked yang tidak diabaikan Git, HEAD detached, upstream belum diatur, atau branch divergen. Git harus tersedia di PATH dan autentikasi remote sudah siap (tanpa prompt interaktif dari server). Tidak ada push, checkout, reset, stash, force pull, atau pilihan perintah lain melalui UI. Operasi itu tetap dilakukan lewat terminal. Endpoint pull hanya menerima request POST dari origin server lokal dengan token sesi server, dan hanya satu pull dapat berjalan sekaligus.
 
@@ -25,7 +25,7 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 - Mode Jump nonaktif (default): tap Spasi untuk naik satu level (8 piksel pada zoom 100%); tahan Spasi untuk naik mulus pada 50 piksel/detik. Saat dilepas, tinggi menyesuaikan ke level 8 piksel terdekat dalam 100 ms. Z adalah alternatif dengan fungsi yang sama bila kombinasi tombol Spasi dibatasi keyboard. Lepaskan untuk tetap melayang pada level terakhir.
 - Terbang menembus batas map dan mengabaikan portal ground, tanpa mengaktifkan Ghost atau membuat sprite transparan. Posisi U/V masih diproyeksikan pada grid dasar.
 - Ikon Jump atau tombol **J** menukar mode; mengaktifkan Jump membatalkan kenaikan level dan menurunkan karakter dengan gravitasi. Jika mendarat di luar kontur, karakter kembali ke petak valid terdekat kecuali Ghost masih aktif. Dari ground, Spasi melompat hingga 16 piksel dan kembali setelah 600 ms; tidak ada double jump.
-- Arah, X, Spasi/Z dan toggle J/G/C/H dapat digunakan bersamaan tanpa mengosongkan tombol gerak. Jika keyboard tidak mengirim kombinasi tiga tombol (key rollover/ghosting), gunakan Q (kiri atas), E (kanan atas), V (kiri bawah), B (kanan bawah) atau numpad 7/9/1/3 untuk serong langsung. Numpad 8/2/4/6 juga mendukung arah utama. Spasi dan Z tetap dapat digunakan. Pada arah yang berlawanan, tombol terakhir yang ditekan menang pada sumbu tersebut; saat dilepaskan, input yang masih ditahan tetap berlaku.
+- Arah, X, Spasi/Z dan toggle J/G/C/H dapat digunakan bersamaan tanpa mengosongkan tombol gerak. Gunakan WASD atau panah untuk semua arah. Spasi dan Z tetap dapat digunakan. Pada arah yang berlawanan, tombol terakhir yang ditekan menang pada sumbu tersebut; saat dilepaskan, input yang masih ditahan tetap berlaku.
 - Kamera follow mengikuti elevasi tetap dan penurunan dari terbang, tetapi tidak ikut naik-turun saat lompatan biasa. Garis biru 1 px hanya muncul bersama overlay collision (**H**).
 - Level terbang dan mode Jump disimpan untuk pemulihan sesi/proyek; lompatan aktif kembali ke ground saat reload. Membuka map secara manual mereset ketinggian.
 
@@ -111,6 +111,7 @@ Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON 
 | Alt + M | Editor sambungan spasial (modal 95% layar) dengan ikon tanpa border atau latar terpisah. Klik map hanya memilih; ikon pensil membuka rename. Klik tepi, atur lebar, pilih map/ruas tujuan, lalu ikon centang. Klik garis atau penanda portal untuk menampilkan ikon edit/hapus. Setiap map menempati blok isometrik 98×98 dengan celah 8 petak; seret blok untuk pindah/tukar, tombol tengah untuk pan, roda mouse untuk zoom. Sambungan menghubungkan titik tengah dan dapat berbelok mengikuti sumbu U/V. Nama, ID, sambungan dan slot tersimpan; zoom/pan tidak berubah saat edit. |
 | P / ikon portal | Pilih ruas di kontur lalu hubungkan ke ruas di map lain. |
 | G / ikon Ghost | Karakter transparan, melewati batas map; matikan untuk kembali ke posisi valid terdekat. |
+| Shift + P | Git pull branch aktif (saat server lokal menyediakan ikon GitHub). |
 | Shift + S | Ekspor proyek lengkap JSON. |
 | ? | Panduan shortcut. |
 

@@ -374,6 +374,12 @@
         e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return;
     const key=characterKey(e);
     let action;
+    if(key==='p'&&e.shiftKey&&!e.altKey) {
+      e.preventDefault?.();
+      const pull=byId('gitPull');
+      if(!pull.hidden&&!pull.disabled)pull.click();
+      return; // Shift+P tidak boleh membuka editor portal.
+    }
     if(key==='j'&&!e.altKey) {e.preventDefault?.();jump.onclick();return;}
     if(key==='g'&&!e.altKey) {e.preventDefault?.();ghost.onclick();return;}
     if(key==='m'&&!e.altKey&&!e.shiftKey) {
