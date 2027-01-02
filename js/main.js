@@ -114,7 +114,7 @@
     updateControls();changed();
     notify(player.ghost?'Ghost aktif. Collision dilewati.':'Ghost nonaktif. Collision kembali aktif.');
   };
-  bindCharacterControls(player,follow.onclick,footprint.onclick,()=>Boolean(worldUI?.blocked||portalEditor?.active));
+  bindCharacterControls(player,follow.onclick,footprint.onclick,()=>Boolean(worldUI?.blocked||portalEditor?.active),changed);
   function setAnimating(active) {
     animating=Boolean(active);
     animation.setAttribute('aria-pressed',String(animating));

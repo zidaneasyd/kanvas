@@ -9,7 +9,7 @@ function createCharacterController(requestDraw) {
     a:'left', arrowleft:'left', d:'right', arrowright:'right', x:'sprint'
   };
   let appearance, position, contains, motion, previousTime, mapPoints;
-  let ghost=false, paused=false, travelPath=[];
+  let ghost=false, paused=false, travelPath=[], elevation=0;
   let facing = {x:0, y:1}, side=1, animationKey=null, animationStart=0;
   function resetAnimation() { animationKey=null;animationStart=0; }
 
@@ -20,7 +20,7 @@ function createCharacterController(requestDraw) {
   }
 
   function setMap(points, inside, preserveInput=false) {
-    if(!preserveInput){stop();paused=false;}
+    if(!preserveInput){stop();paused=false;elevation=0;}
     travelPath=[];
     contains = inside;
     mapPoints = points;
@@ -88,6 +88,14 @@ function createCharacterController(requestDraw) {
     return true;
   }
 
+  // Level Z visual saja; posisi dan collision masih berada di grid dasar.
+  function raiseElevation() {
+    if(!position||!appearance||paused||!Number.isSafeInteger(elevation+1))return false;
+    elevation+=1;
+    requestDraw();
+    return true;
+  }
+
   function update(time) {
     if (!position || !appearance) return null;
     const running = move(time);
@@ -102,7 +110,7 @@ function createCharacterController(requestDraw) {
       visual=CharacterAnimation.sample(appearance.pack,selection,time-animationStart);
     }
     const path=travelPath;travelPath=[];
-    return {...position,facing,running,appearance,ghost,visual,path,intent:motion?{du:motion.du,dv:motion.dv}:null};
+    return {...position,elevation,facing,running,appearance,ghost,visual,path,intent:motion?{du:motion.du,dv:motion.dv}:null};
   }
 
   function setGhost(active) {
@@ -114,13 +122,14 @@ function createCharacterController(requestDraw) {
   }
 
   function snapshot() {
-    return position?{...position,facing:{...facing},...(appearance?.pack?{side}:{})}:null;
+    return position?{...position,...(elevation?{elevation}:{}),facing:{...facing},...(appearance?.pack?{side}:{})}:null;
   }
   function restore(saved, preserveInput=false) {
     if(!position||!mapPoints||!saved) return false;
     const proposed={u:saved.u,v:saved.v};
     if(!Object.values(proposed).every(n=>Number.isFinite(n)&&Math.abs(n)<1e7)) return false;
-    if(!preserveInput){stop();paused=false;}
+    if(!preserveInput){stop();paused=false;elevation=0;}
+    if(Number.isSafeInteger(saved.elevation)&&saved.elevation>=0)elevation=saved.elevation;
     position=ghost||CharacterCollision.canOccupy(proposed,contains)?proposed:
       CharacterCollision.nearest(mapPoints,contains,proposed);
     if([-1,0,1].includes(saved.facing?.x)&&[-1,0,1].includes(saved.facing?.y)&&
@@ -131,16 +140,21 @@ function createCharacterController(requestDraw) {
     return true;
   }
 
-  return {setMap, setAppearance, keyChange, stop, update, setGhost, snapshot, restore, pauseMotion, resumeMotion,
+  return {setMap, setAppearance, keyChange, stop, update, setGhost, snapshot, restore, pauseMotion, resumeMotion, raiseElevation,
           get ghost() { return ghost; },
           get ready() { return Boolean(position && appearance); }};
 }
 
-function bindCharacterControls(player, toggleFollow, toggleFootprint, blocked = () => false) {
+function bindCharacterControls(player, toggleFollow, toggleFootprint, blocked = () => false, elevationChanged = () => {}) {
   function handle(event, down) {
     if (down && (blocked() || event.altKey || event.ctrlKey || event.metaKey ||
         event.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName))) return;
     const key = event.key.toLowerCase();
+    if (down && player.ready && (key === ' ' || key === 'spacebar')) {
+      event.preventDefault();
+      if(!event.repeat&&player.raiseElevation())elevationChanged();
+      return;
+    }
     if (down && player.ready && (key === 'c' || key === 'h')) {
       event.preventDefault();
       if (!event.repeat) (key === 'c' ? toggleFollow : toggleFootprint)();

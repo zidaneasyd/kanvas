@@ -20,6 +20,13 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 
 ## Karakter
 
+### Eksperimen elevasi (branch `elevasion`)
+
+- Tekan **Spasi** setiap kali ingin menaikkan karakter satu level (8 piksel pada zoom 100%). Tahan Spasi tidak mengulang kenaikan. Garis biru vertikal 1 px menunjukkan jarak titik kaki ke grid dasar.
+- Untuk tahap pertama, hanya sprite yang terangkat. Posisi U/V, collision, minimap, kamera follow, dan grid tetap di bidang dasar.
+- Level dipertahankan selama berjalan, sprint, perpindahan portal, serta pemulihan sesi/proyek. Membuat atau membuka map secara manual mereset level ke nol. Proyek lama tanpa nilai elevasi tetap kompatibel.
+
+
 1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.
 2. Gunakan **WASD** atau **tombol panah**. Tekan dua tombol untuk arah diagonal. Kecepatan normal di bidang peta 5 petak/detik. Tahan **X** sambil bergerak untuk sprint 30 petak/detik (6×); lepaskan X untuk kembali ke kecepatan normal. Saat menyentuh dinding, karakter bisa bergeser mengikuti sisinya. Batas berlaku pada grid penuh dan potongan.
 3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 100%. Tekan lagi untuk memulihkan posisi dan zoom kamera manual sebelumnya. **H** atau ikon tapak menampilkan batas tabrakan lingkaran berdiameter ¾ petak (elips 2:1 pada layar).

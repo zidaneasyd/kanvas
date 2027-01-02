@@ -1,6 +1,6 @@
 'use strict';
 
-// Titik kaki selalu mengacu ke posisi dunia, termasuk saat sprite dicerminkan.
+// Titik kaki mengikuti posisi dunia dan elevasi visual, termasuk saat sprite dicerminkan.
 function drawCharacter(ctx, camera, pose, showFootprint) {
   function drawFootprint(ctx,camera,{u,v}) {
     ctx.save();
@@ -19,9 +19,19 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
 
   const {u, v, facing, appearance} = pose;
   const {image, footX, footY} = pose.visual?.frame || appearance;
-  const [x,y] = camera.screen(u,v);
+  const [x,groundY] = camera.screen(u,v);
   const scale = camera.zoom;
+  const levelHeight = 8; // piksel dunia per level, pada zoom 100%
+  const y = groundY - (pose.elevation||0)*levelHeight*scale;
   if (showFootprint) drawFootprint(ctx,camera,pose);
+  if (y!==groundY) {
+    // Satu garis vertikal dari kaki sprite ke titik yang sama pada grid.
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x,y);ctx.lineTo(x,groundY);
+    ctx.strokeStyle='#2684ff';ctx.lineWidth=1;ctx.stroke();
+    ctx.restore();
+  }
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (pose.ghost) ctx.globalAlpha = 0.48;
