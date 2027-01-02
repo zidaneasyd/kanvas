@@ -7,7 +7,7 @@ function createRenderer(ctx, camera, fps, render) {
   const gridColor = '#3b3b3b';
   const player = createCharacterController(requestDraw);
   let grid = null, cutGrid = null, showFootprint = false;
-  let portals=[], preview=null, hover=null, onPose=null;
+  let portals=[], preview=null, hover=null, onPose=null, spriteTimer=null;
 
   function setPortals(next) { portals=next||[];requestDraw(); }
   function setPortalPreview(next, edge=null) { preview=next;hover=edge;requestDraw(); }
@@ -111,6 +111,7 @@ function createRenderer(ctx, camera, fps, render) {
   }
 
   function draw(time) {
+    if(spriteTimer!==null){clearTimeout(spriteTimer);spriteTimer=null;}
     const start = performance.now();
     const {width, height} = camera;
     frame = null;
@@ -169,6 +170,11 @@ function createRenderer(ctx, camera, fps, render) {
     if (pose) drawCharacter(ctx, camera, pose, showFootprint);
     if (!cutGrid) updateStats(time, performance.now() - start);
     if (pose && onPose) onPose(pose,time);
+    // Ketika diam, tidurkan kanvas hingga perubahan frame berikutnya.
+    // Gerakan, animasi grid, dan event kamera tetap memakai rAF tersendiri.
+    if(frame===null&&pose?.visual?.nextDelay!=null) {
+      spriteTimer=setTimeout(()=>{spriteTimer=null;requestDraw();},Math.ceil(pose.visual.nextDelay));
+    }
   }
 
   return {player, contains, setPortals, setPortalPreview, setPoseListener, setFootprint, requestDraw, setAnimating, setTile, setPolygon, setCut};

@@ -9,6 +9,7 @@
   <script defer src="js/camera.js"></script>
   <script defer src="js/character/analysis.js"></script>
   <script defer src="js/character/asset.js"></script>
+  <script defer src="js/character/animation.js"></script>
   <script defer src="js/character/inspector.js"></script>
   <script defer src="js/character/collision.js"></script>
   <script defer src="js/character/controller.js"></script>
@@ -123,15 +124,17 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
   </header>
+  <label id="inspectFrameLabel" hidden for="inspectFrame"><span id="inspectFrameSummary"></span><select id="inspectFrame" aria-label="Frame yang diperiksa"></select></label>
   <canvas id="inspectPreview" width="280" height="220" aria-label="Pratinjau sprite dan penanda struktur"></canvas>
-  <div class="inspect-legend"><span class="inspect-bounds">+ Pusat batas</span><span class="inspect-mass">◇ Pusat piksel</span><span class="inspect-foot">⌄ Kaki</span><span class="inspect-anatomy">▧ Anatomi perkiraan</span></div>
+  <div class="inspect-legend"><span class="inspect-bounds">+ Pusat batas</span><span class="inspect-mass">◇ Pusat piksel</span><span class="inspect-foot">⌄ Anchor kaki</span><span class="inspect-anatomy">▧ Anatomi perkiraan</span></div>
   <dl class="inspect-metrics">
     <dt>Ukuran JSON</dt><dd id="inspectDimensions"></dd>
     <dt>Batas isi</dt><dd id="inspectBounds"></dd>
     <dt>Piksel berwarna</dt><dd id="inspectPixels"></dd>
     <dt>Pusat batas</dt><dd id="inspectCenter"></dd>
     <dt>Pusat piksel</dt><dd id="inspectCentroid"></dd>
-    <dt>Titik kaki</dt><dd id="inspectFoot"></dd>
+    <dt>Titik kaki terdeteksi</dt><dd id="inspectFoot"></dd>
+    <dt id="inspectAnchorLabel" hidden>Anchor render</dt><dd id="inspectAnchor" hidden></dd>
     <dt>Siluet</dt><dd id="inspectSilhouette"></dd>
   </dl>
   <div class="inspect-section"><strong>Anatomi</strong><p id="inspectAnatomy"></p><p id="inspectRegions"></p></div>

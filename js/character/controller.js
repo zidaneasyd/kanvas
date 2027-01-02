@@ -10,7 +10,8 @@ function createCharacterController(requestDraw) {
   };
   let appearance, position, contains, motion, previousTime, mapPoints;
   let ghost=false;
-  let facing = {x:0, y:1};
+  let facing = {x:0, y:1}, side=1, animationKey=null, animationStart=0;
+  function resetAnimation() { animationKey=null;animationStart=0; }
 
   function stop() {
     keys.clear();
@@ -23,13 +24,13 @@ function createCharacterController(requestDraw) {
     contains = inside;
     mapPoints = points;
     position = points ? CharacterCollision.spawn(points, inside) : null;
-    facing = {x:0, y:1};
+    facing = {x:0, y:1};side=1;resetAnimation();
     requestDraw();
   }
 
   function setAppearance(next) {
     stop();
-    appearance = next;
+    appearance = next;resetAnimation();
     requestDraw();
   }
 
@@ -46,7 +47,7 @@ function createCharacterController(requestDraw) {
     } else {
       travel=CharacterCollision.advance(position,motion,distance,contains);
     }
-    if (travel) facing = travel;
+    if (travel) { facing=travel;if(travel.x)side=travel.x; }
     return Boolean(travel);
   }
 
@@ -73,7 +74,15 @@ function createCharacterController(requestDraw) {
     const running = move(time);
     // rAF pertama bisa memiliki waktu sebelum keydown. Tunggu hingga ada selang waktu.
     if (motion && (running || time <= motion.start)) requestDraw();
-    return {...position, facing, running, appearance, ghost, intent:motion?{du:motion.du,dv:motion.dv}:null};
+    let visual=null;
+    if(appearance.pack) {
+      const selection=CharacterAnimation.select(appearance.pack,facing,running,side);
+      if(selection.key!==animationKey) {
+        animationKey=selection.key;animationStart=time;
+      }
+      visual=CharacterAnimation.sample(appearance.pack,selection,time-animationStart);
+    }
+    return {...position,facing,running,appearance,ghost,visual,intent:motion?{du:motion.du,dv:motion.dv}:null};
   }
 
   function setGhost(active) {
@@ -84,7 +93,9 @@ function createCharacterController(requestDraw) {
     requestDraw();
   }
 
-  function snapshot() { return position?{...position,facing:{...facing}}:null; }
+  function snapshot() {
+    return position?{...position,facing:{...facing},...(appearance?.pack?{side}:{})}:null;
+  }
   function restore(saved) {
     if(!position||!mapPoints||!saved) return false;
     const proposed={u:saved.u,v:saved.v};
@@ -94,6 +105,8 @@ function createCharacterController(requestDraw) {
       CharacterCollision.nearest(mapPoints,contains,proposed);
     if([-1,0,1].includes(saved.facing?.x)&&[-1,0,1].includes(saved.facing?.y)&&
         (saved.facing.x||saved.facing.y)) facing={...saved.facing};
+    side=[-1,1].includes(saved.side)?saved.side:facing.x||1;
+    resetAnimation();
     requestDraw();
     return true;
   }

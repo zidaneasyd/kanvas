@@ -11,7 +11,8 @@ function loadApp(width = 900, height = 600, storage) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
   const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [];
-  let frame, idle, path, start, closed;
+  let frame,path,start,closed,now=1,nextTimer=0;
+  const timers=new Map();
   const ctx = {
     save() { this.savedAlpha=this.globalAlpha; }, restore() { this.globalAlpha=this.savedAlpha; }, translate(x,y) { this.center = [x,y]; this.flip = false; },
     scale(x) { this.flip = x < 0; },
@@ -63,22 +64,29 @@ function loadApp(width = 900, height = 600, storage) {
     document: {getElementById: id => elements[id], addEventListener: listen,body:{appendChild(){}},
       createElement: () => makeElement()},
     Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},
-    window: {addEventListener: listen,sessionStorage:storage}, performance: {now: () => 1},
+    window: {addEventListener: listen,sessionStorage:storage}, performance: {now: () => now},
     matchMedia: () => ({addEventListener() {}}), ResizeObserver: class { observe() {} },
     requestAnimationFrame(fn) { assert.ok(!frame); frame = fn; return 1; },
-    setTimeout(fn) { idle = fn; return 1; }, clearTimeout() { idle = null; }
+    setTimeout(fn,delay) { const id=++nextTimer;timers.set(id,{fn,delay});return id; },
+    clearTimeout(id) { timers.delete(id); }
   });
   for (const [, file] of html.matchAll(/<script defer src="([^"]+)"/g)) {
     vm.runInContext(read(file), env, {filename: file});
   }
   function tick(time) {
     const next = frame;
-    frame = null;
+    now=time;frame = null;
     strokes.length = sprites.length = 0;
     next(time);
     return strokes.slice();
   }
-  return {elements, events, tick, sprites, previews,downloads, pending: () => Boolean(frame), idle: () => idle()};
+  function fireTimer(delay) {
+    const entry=delay===undefined?[...timers].at(-1):[...timers].find(([,timer])=>timer.delay===delay);
+    assert.ok(entry,'timer '+delay+' tidak ditemukan');
+    timers.delete(entry[0]);entry[1].fn();
+  }
+  return {elements, events, tick, sprites, previews,downloads, pending: () => Boolean(frame),
+    idle:()=>fireTimer(),hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),fireTimer};
 }
 
 test('zoom, pan tombol tengah dan reset kamera dengan klik tengah ganda', () => {
@@ -588,4 +596,44 @@ test('portal berfungsi pada Ghost dan pulang arah sebaliknya setelah cooldown',(
   next.tick(1);press(next.events,'w');press(next.events,'a');next.tick(101);
   assert.equal(storage.snapshot().state.mapId,'A');
   assert.equal(next.elements.ghostBtn['aria-pressed'],'true');
+});
+
+test('paket animasi v2 di aplikasi: satu piksel asli, timer idle hemat, run, pose belakang dan inspeksi frame',async()=>{
+  const pack=require('../test-support/animation-fixture.cjs');
+  const storage=memoryStorage({...fixture({following:true}),character:pack});
+  const {elements:e,tick,events,sprites,pending,hasTimer,fireTimer}=loadApp(900,600,storage);
+  tick(1);
+  assert.deepEqual(sprites[0].args.slice(1),[-1,-3,2,3]);
+  assert.ok(hasTimer(500)&&!pending());
+  fireTimer(500);assert.ok(pending());
+  tick(501);
+  assert.deepEqual(sprites[0].args.slice(1),[-1,-3,3,3]);
+  assert.ok(hasTimer(300)&&!pending());
+  press(events,'a');tick(601);
+  assert.ok(sprites[0].flip&&pending());
+  assert.deepEqual(sprites[0].args.slice(1),[-2.5,-2,5,2]);
+  tick(711);
+  assert.deepEqual(sprites[0].args.slice(1),[-2.5,-2,6,2]);
+  events.keyup({key:'a',preventDefault(){}});
+  press(events,'w');tick(811);
+  assert.ok(sprites[0].flip);
+  assert.deepEqual(sprites[0].args.slice(1),[-3.5,-2,7,2]);
+  events.keyup({key:'w',preventDefault(){}});
+  tick(820);
+  assert.ok(sprites[0].flip&&!pending());
+  assert.deepEqual(sprites[0].args.slice(1),[-2,-1,4,1]);
+  assert.ok(!hasTimer(200)&&!hasTimer(500));
+  e.inspect.onclick();
+  assert.equal(e.inspectFrameSummary.textContent,'8 frame · 3 animasi');
+  assert.equal(e.inspectFrame.children.length,8);
+  e.inspectFrame.value='awayB';e.inspectFrame.onchange();
+  assert.equal(e.inspectDimensions.textContent,'8 × 2 px');
+  assert.equal(e.inspectAnchor.textContent,'3.5, 2');
+  events.pagehide();
+  assert.deepEqual(storage.snapshot().character,pack);
+  assert.equal(storage.snapshot().state.player.side,-1);
+  // Broken v2 must preserve the active asset.
+  await uploadCharacter(e,{...pack,directionMap:{}});
+  assert.match(e.notice.textContent,/delapan arah/);
+  assert.equal(e.inspectDimensions.textContent,'8 × 2 px');
 });

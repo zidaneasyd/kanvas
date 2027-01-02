@@ -18,7 +18,7 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
   }
 
   const {u, v, facing, appearance} = pose;
-  const {image, footX, footY} = appearance;
+  const {image, footX, footY} = pose.visual?.frame || appearance;
   const [x,y] = camera.screen(u,v);
   const scale = camera.zoom;
   if (showFootprint) drawFootprint(ctx,camera,pose);
@@ -26,7 +26,7 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
   ctx.imageSmoothingEnabled = false;
   if (pose.ghost) ctx.globalAlpha = 0.48;
   ctx.translate(x,y);
-  if (facing.x < 0) ctx.scale(-1,1);
+  if (pose.visual ? pose.visual.mirror : facing.x < 0) ctx.scale(-1,1);
   ctx.drawImage(image, -footX*scale, -footY*scale, image.width*scale, image.height*scale);
   ctx.restore();
 }

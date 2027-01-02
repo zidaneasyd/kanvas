@@ -81,7 +81,7 @@
   const upload=byId('upload');
   const inspector=createCharacterInspector(byId('inspect'),byId('spriteInspector'),byId('inspectPreview'),
     Object.fromEntries(['name','dimensions','bounds','pixels','center','centroid','foot','silhouette',
-      'anatomy','regions','palette','swatches','close'].map(key=>[key,byId('inspect'+key[0].toUpperCase()+key.slice(1))])));
+      'anatomy','regions','palette','swatches','frame','frameLabel','frameSummary','anchor','anchorLabel','close'].map(key=>[key,byId('inspect'+key[0].toUpperCase()+key.slice(1))])));
   function applyCharacter(raw,asset) {
     rawCharacter=raw;
     player.setAppearance(asset);inspector.setAsset(asset);
@@ -96,7 +96,8 @@
     try{
       const raw=JSON.parse(await file.text()),asset=readCharacterAsset(raw);
       applyCharacter(raw,asset);session?.save();
-      notify(asset.name+' · '+asset.image.width+' × '+asset.image.height+' px'+
+      const summary=asset.pack?asset.pack.frames.size+' frame · '+asset.pack.animations.size+' animasi':asset.image.width+' × '+asset.image.height+' px';
+      notify(asset.name+' · '+summary+
         (player.ready?' · WASD / panah · C untuk kamera':' · Buat poligon untuk bermain'));
     }catch(error){notify(error instanceof SyntaxError?'Berkas JSON tidak valid.':error.message);}
     finally{upload.disabled=false;}

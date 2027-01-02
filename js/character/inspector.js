@@ -1,12 +1,13 @@
 'use strict';
 
 function createCharacterInspector(button, panel, preview, fields) {
-  let asset = null, open = false;
+  let asset = null, open = false, selected=null;
   const names = {head:'Kepala',torso:'Badan',legs:'Kaki'};
-  const number = value => value.toFixed(1).replace(/\.0$/,'');
+  const number = value => Number(value.toFixed(2)).toString();
   const point = ({x,y}) => number(x) + ', ' + number(y);
   function updatePanel() {
-    const a = asset.analysis, b = a.bounds;
+    const frame=asset.pack?.frames.get(selected)||asset;
+    const a=frame.analysis, b=a.bounds;
     fields.name.textContent = asset.name;
     fields.dimensions.textContent = a.width + ' × ' + a.height + ' px';
     fields.bounds.textContent = b.width + ' × ' + b.height + ' px · (' + b.left + ', ' + b.top + ')';
@@ -14,6 +15,8 @@ function createCharacterInspector(button, panel, preview, fields) {
     fields.center.textContent = point(a.center);
     fields.centroid.textContent = point(a.centroid);
     fields.foot.textContent = point(a.foot);
+    fields.anchor.textContent = point({x:frame.footX,y:frame.footY});
+    fields.anchorLabel.hidden=fields.anchor.hidden=!asset.pack;
     fields.silhouette.textContent = Math.round(a.silhouette.density*100) + '% terisi · keliling ' +
       a.silhouette.perimeter + ' px';
     fields.anatomy.textContent = a.anatomy.status === 'estimated' ? 'Perkiraan dari siluet, bukan pemisahan piksel.' :
@@ -37,22 +40,25 @@ function createCharacterInspector(button, panel, preview, fields) {
       item.textContent = '+ ' + (a.palette.length-128) + ' warna lain';
       fields.swatches.append(item);
     }
-    drawPreview(a,b);
+    drawPreview(frame,a,b);
   }
 
-  function drawPreview(a,b) {
+  function drawPreview(frame,a,b) {
     const ctx = preview.getContext('2d');
     const w = preview.width, h = preview.height;
-    const fit = Math.min((w-28)/b.width,(h-28)/b.height);
-    const scale = fit >= 1 ? Math.floor(fit) : fit;
-    const ox = Math.floor((w-b.width*scale)/2), oy = Math.floor((h-b.height*scale)/2);
-    const x = px => ox+(px-b.left)*scale, y = py => oy+(py-b.top)*scale;
+    const left=Math.min(b.left,Math.floor(frame.footX)),top=Math.min(b.top,Math.floor(frame.footY));
+    const right=Math.max(b.right,Math.ceil(frame.footX)),bottom=Math.max(b.bottom,Math.ceil(frame.footY));
+    const width=right-left,height=bottom-top;
+    const fit=Math.min((w-28)/width,(h-28)/height);
+    const scale=fit>=1?Math.floor(fit):fit;
+    const ox=Math.floor((w-width*scale)/2),oy=Math.floor((h-height*scale)/2);
+    const x=px=>ox+(px-left)*scale,y=py=>oy+(py-top)*scale;
     ctx.clearRect(0,0,w,h);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(asset.image,b.left,b.top,b.width,b.height,ox,oy,b.width*scale,b.height*scale);
+    ctx.drawImage(frame.image,left,top,width,height,ox,oy,width*scale,height*scale);
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#70bdff';
-    ctx.strokeRect(ox,oy,b.width*scale,b.height*scale);
+    ctx.strokeRect(x(b.left),y(b.top),b.width*scale,b.height*scale);
     for (const r of a.anatomy.regions) {
       ctx.strokeStyle = '#ffcc66';
       ctx.setLineDash([4,3]);
@@ -77,7 +83,7 @@ function createCharacterInspector(button, panel, preview, fields) {
     }
     marker(a.center,'#70bdff','cross');
     marker(a.centroid,'#f4f4f4','diamond');
-    marker(a.foot,'#65e6a3','foot');
+    marker({x:frame.footX,y:frame.footY},'#65e6a3','foot');
   }
 
   function setOpen(next) {
@@ -91,9 +97,26 @@ function createCharacterInspector(button, panel, preview, fields) {
   setOpen(false);
   button.onclick = () => setOpen(!open);
   fields.close.onclick = () => { setOpen(false); button.focus(); };
+  fields.frame.onchange=()=>{
+    if(asset?.pack?.frames.has(fields.frame.value)) {
+      selected=fields.frame.value;
+      if(open)updatePanel();
+    }
+  };
   return {
     setAsset(next) {
       asset = next;
+      selected=asset?.pack?.primary??null;
+      fields.frameLabel.hidden=!asset?.pack;
+      fields.frame.replaceChildren();
+      if(asset?.pack) {
+        fields.frameSummary.textContent=asset.pack.frames.size+' frame · '+asset.pack.animations.size+' animasi';
+        for(const id of asset.pack.frames.keys()) {
+          const option=document.createElement('option');
+          option.value=id;option.textContent=id;fields.frame.append(option);
+        }
+        fields.frame.value=selected;
+      }
       button.disabled = !asset;
       if (!asset) setOpen(false);
       else if (open) updatePanel();

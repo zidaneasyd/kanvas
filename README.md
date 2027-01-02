@@ -1,6 +1,6 @@
 # Kanvas
 
-Grid isometrik interaktif dengan generator poligon dan kontrol karakter. Tahap 2A pada branch `procedural-sprite` menambahkan analisis struktur gambar statis dari JSON.
+Grid isometrik interaktif dengan generator poligon dan kontrol karakter. Branch `procedural-sprite` membaca sprite statis atau paket animasi karakter JSON, dengan inspeksi struktur setiap frame.
 
 ## Menjalankan
 
@@ -24,17 +24,57 @@ Contoh format JSON minimal
 }
 ```
 
-Setiap simbol mewakili satu piksel. Titik berarti transparan. Semua baris harus sama panjang. Warna memakai format `#RRGGBB`. Titik kaki berada di tengah bentang piksel berwarna pada baris terbawah yang terisi. Skala asli gambar 1× sebelum zoom kamera: pada zoom 100%, satu piksel JSON menjadi satu piksel layar. Saat berjalan ke kiri, gambar dicerminkan terhadap titik kaki. Delapan arah berlaku untuk gerakan. Format ini belum memuat pose arah atau frame animasi.
+Setiap simbol mewakili satu piksel. Titik berarti transparan. Semua baris harus sama panjang. Warna memakai format `#RRGGBB`. Titik kaki berada di tengah bentang piksel berwarna pada baris terbawah yang terisi. Skala asli gambar 1× sebelum zoom kamera: pada zoom 100%, satu piksel JSON menjadi satu piksel layar. Saat berjalan ke kiri, gambar dicerminkan terhadap titik kaki. Delapan arah berlaku untuk gerakan. Format lama ini tetap diterima untuk aset statis. Untuk karakter lengkap, gunakan format v2 berikut.
 
 Mengganti JSON mempertahankan posisi saat ini. Jika file gagal dibaca, karakter sebelumnya tetap aktif. Mengacak peta akan memindahkan karakter ke titik awal peta baru.
 
+### Paket animasi karakter JSON v2
+
+Satu file per karakter memakai `format: "kanvas-character"`, `version: 2` dan `name`. Struktur:
+
+| Properti | Isi |
+| --- | --- |
+| `palette` | Satu palet bersama, simbol Unicode tunggal → `#RRGGBB`. |
+| `frames` | Objek ID frame → `{rows, anchor}`; lebar dan tinggi dihitung dari rows, boleh berbeda. |
+| `poses` | Nama pose → ID frame statis. |
+| `animations` | Nama klip → `{loop, frames: [{frame, duration_ms}, ...]}`. |
+| `directionMap` | Delapan arah `S, SE, E, NE, N, NW, W, SW` → `{pose, idle?, run?, mirror}`. |
+
+Contoh potongan pemetaan, dengan ID yang menunjuk ke pose dan klip yang benar-benar tersedia dalam file:
+
+```json
+{
+  "S":  {"pose":"front","idle":"idle_front","run":"run_front","mirror":"last"},
+  "SE": {"pose":"front","idle":"idle_front","run":"run_front","mirror":false},
+  "E":  {"pose":"front","idle":"idle_front","run":"run_front","mirror":false},
+  "NE": {"pose":"back","run":"run_back","mirror":false},
+  "N":  {"pose":"back","run":"run_back","mirror":"last"},
+  "NW": {"pose":"back","run":"run_back","mirror":true},
+  "W":  {"pose":"front","idle":"idle_front","run":"run_front","mirror":true},
+  "SW": {"pose":"front","idle":"idle_front","run":"run_front","mirror":true}
+}
+```
+
+Klip `idle` atau `run` yang tidak tersedia karena sengaja dihilangkan menggunakan pose statis arah yang sama. `mirror: "last"` mempertahankan sisi horizontal terakhir saat berjalan vertikal. Nama klip/pose/ID frame bebas; semua referensi dan durasi divalidasi. `loop` secara bawaan true; false menahan frame terakhir. Jika `anchor: [x,y]` tidak diberikan, gunakan titik kaki hasil analisis. Untuk menghindari pergeseran seluruh sprite saat berjalan, berikan anchor lantai konsisten antar-frame satu klip.
+
+Durasi per frame dibaca dalam milidetik, bukan FPS yang di-hardcode. Gerak dan collision tetap independen dari gambar; saat benar-benar bergerak dipilih klip run, saat berhenti gunakan idle atau pose. Perubahan arah yang memakai klip sama tidak mengulang timeline. Kanvas menyimpan frame di cache dan hanya meminta render saat diperlukan; saat idle animasi, timer meminta rAF pada perubahan frame. Skala asli tetap 1×, kamera follow 100%. Format dibatasi 2.048 frame dan total 16.777.216 posisi piksel; satu sisi maksimal 4.096 px.
+
+Untuk HTML pratinjau yang memuat literal JSON `const SPRITES = [...]`, tersedia konverter lokal tanpa menjalankan skrip HTML:
+
+```bash
+python tools/convert_sprite_preview.py pratinjau.html --list
+python tools/convert_sprite_preview.py pratinjau.html karakter.json --name "Karakter" --pose-front 3 --pose-back 4 --idle-front 0 --run-front 2 --run-back 1
+```
+
+Ganti indeks sesuai daftar sumber. Konverter menyatukan palet tanpa mengubah warna/piksel atau durasi, menetapkan anchor median X titik kaki dan dasar Y maksimum per klip. Aset pengguna tidak tertanam pada runtime atau repositori.
+
 ## Inspeksi struktur sprite (Tahap 2A)
 
-Setelah unggah JSON, klik ikon inspeksi (kaca pembesar) di kanan atas. Map tidak perlu dibuat terlebih dahulu. Panel menampilkan gambar asli dengan batas isi, pusat batas (+ biru), pusat massa piksel (berlian putih), titik kaki (hijau), dan kotak anatomi perkiraan (kuning putus-putus).
+Setelah unggah JSON, klik ikon inspeksi (kaca pembesar) di kanan atas. Map tidak perlu dibuat terlebih dahulu. Untuk format v2, pilih ID frame dari daftar. Panel membedakan titik kaki hasil deteksi dari anchor yang dipakai renderer, dan menampilkan gambar asli dengan batas isi, pusat batas (+ biru), pusat massa piksel (berlian putih), titik kaki (hijau), dan kotak anatomi perkiraan (kuning putus-putus).
 
 Analisis membaca simbol Unicode, transparansi dan warna dari JSON saat impor, bukan setiap frame. Semua koordinat memakai piksel sumber: kiri/atas inklusif, kanan/bawah eksklusif. Pusat massa adalah rata-rata pusat semua piksel berwarna. Titik kaki tetap di tengah bentang baris terbawah yang terisi seperti tahap 1. Histogram menggabungkan alias RGB yang sama dan menghitung warna yang tidak dipakai. Kepadatan siluet adalah bagian berwarna dari kotak batas; keliling menghitung sisi piksel yang berbatasan dengan transparansi atau tepi, termasuk lubang.
 
-Data lengkap tersedia pada `appearance.analysis`: dimensi, `bounds`, `center`, `centroid`, `foot`, jumlah piksel, `palette`, profil jumlah/rentang piksel per baris (`silhouette.rows`) dan `anatomy`. Panel menampilkan maksimal 128 warna, tetapi data tetap utuh.
+Data lengkap tersedia pada `appearance.analysis` (pose utama) dan `appearance.pack.frames.get(id).analysis` (setiap frame v2): dimensi, `bounds`, `center`, `centroid`, `foot`, jumlah piksel, `palette`, profil jumlah/rentang piksel per baris (`silhouette.rows`) dan `anatomy`. Panel menampilkan maksimal 128 warna, tetapi data tetap utuh.
 
 Anatomi masih heuristik geometri: penyempitan di antara bagian lebih lebar dan percabangan dua bagian di bawah. Jika petunjuk kurang jelas, hasilnya parsial atau tidak tersedia. Kotak perkiraan bukan segmentasi per piksel, bukan skeleton dan tidak mengubah gambar, titik kaki, collision, kamera, atau animasi. Tidak ada indeks piksel atau palet khusus karakter. Pemisahan layer dan anchor sendi menjadi tahap selanjutnya.
 
@@ -88,7 +128,8 @@ Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ul
 | `js/polygon.js` | Membentuk kontur acak di grid, menelusuri batas luar, dan menghitung luas dalam koordinat grid. |
 | `js/camera.js` | Mengubah koordinat layar dan grid, menangani pan, zoom, reset, pemilihan petak, dan kamera pengikut. |
 | `js/character/analysis.js` | Mengukur geometri siluet, histogram warna dan perkiraan anatomi dari piksel JSON. |
-| `js/character/asset.js` | Memeriksa JSON, menyimpan hasil analisis dan menggambar piksel sekali ke kanvas terpisah. |
+| `js/character/asset.js` | Validasi JSON statis/v2, cache frame dan analisis setiap frame. |
+| `js/character/animation.js` | Memilih klip arah, pencerminan, dan timeline berdasarkan durasi data. |
 | `js/character/inspector.js` | Menampilkan pratinjau dan statistik analisis tanpa mengubah renderer map. |
 | `js/character/controller.js` | Mengolah input, waktu gerak, posisi, dan arah hadap. |
 | `js/character/collision.js` | Mencari titik awal, menguji lintasan lingkaran dengan kontak sisi/sudut secara kontinu, dan menghitung pergeseran di dinding. |
@@ -97,7 +138,7 @@ Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ul
 | `js/world/maps.js` | Model map, identitas, validasi kontur, dan pasangan portal atomik. |
 | `js/world/portal.js` | Snap, editor ruas, kontak collision dan titik keluar. |
 | `js/world/session.js` | Snapshot sesi tab tanpa gambar bitmap. |
-| `js/world/project.js` | Validasi, ekspor/impor, dan migrasi format lama. |
+| `js/world/project.js` | Validasi, ekspor/impor, dan migrasi format lama; menyimpan paket karakter asli. |
 | `js/world/ui.js` | Daftar peta, graf sambungan, dan dialog shortcut/proyek. |
 | `js/main.js` | Integrasi modul, kamera, ukuran kanvas, dan lifecycle dunia. |
 

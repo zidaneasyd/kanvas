@@ -103,3 +103,6 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 .shortcut-list dd { margin:0 }
 
 #mapError { color:#ffabab; margin:8px 0; overflow-wrap:anywhere }
+
+#inspectFrameLabel { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; color:#bcbcbc; font-size:11px }
+#inspectFrame { width:100%; background:#161616; border:1px solid #444; padding:5px; border-radius:4px; color:#dedede; font:12px system-ui }
