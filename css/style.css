@@ -74,9 +74,9 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #portalHint button, .world-action-row button { display:inline-block; width:auto; height:auto; min-height:28px; padding:5px 9px; border-radius:4px; background:#333; white-space:nowrap }
 #portalConfirm { color:#70bdff }
 #portalFlash { position:fixed; inset:0; pointer-events:none; background:#121212; opacity:0; z-index:4 }
-#portalFlash.flash { animation:portal-fade 360ms ease-out }
-@keyframes portal-fade { from { opacity:.85 } to { opacity:0 } }
-@media (prefers-reduced-motion:reduce) { #portalFlash.flash { animation:none } }
+#portalFlash.fade-out { opacity:1; transition:opacity 240ms ease-in-out }
+#portalFlash.fade-in { opacity:0; transition:opacity 460ms ease-in-out }
+@media (prefers-reduced-motion:reduce) { #portalFlash.fade-out,#portalFlash.fade-in { transition:none } }
 #mapDialog,#shortcutDialog { width:min(620px,calc(100vw - 28px)); max-height:calc(100dvh - 40px); box-sizing:border-box; padding:0; border:0; border-radius:9px; background:#1c1c1e; color:#ddd; font:13px/1.5 system-ui; overflow:auto }
 #mapDialog::backdrop,#shortcutDialog::backdrop { background:#0009 }
 .world-dialog-content { padding:16px }

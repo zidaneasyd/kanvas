@@ -108,7 +108,7 @@ Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON 
 1. Buat dan simpan minimal dua map. Buka salah satunya.
 2. Aktifkan portal dan klik garis kontur. Ruas default dua petak (atau satu jika sisi lebih pendek); geser dua node untuk mengubah panjang minimal satu petak.
 3. Klik **Sambungkan**, pilih map tujuan, lalu klik kontur kedua dan **Pasang keluar**. Pasangan hanya tersimpan jika kedua ruas valid dan tidak bertumpuk. **Batal** / Esc membatalkan editor.
-4. Gerakkan karakter keluar melalui ruas portal; tabrakan lingkaran memicu perpindahan ketika mendekati ruas dari dalam. Ghost juga dapat melewati portal. Posisi keluar sedikit ke dalam map tujuan dan menghadap menjauhi garis. Kamera follow tetap pada 100%. Jeda singkat mencegah transisi bolak-balik.
+4. Gerakkan karakter keluar melalui ruas portal; tabrakan lingkaran memicu perpindahan ketika mendekati ruas dari dalam. Ghost juga dapat melewati portal. Posisi keluar sedikit ke dalam map tujuan dan menghadap menjauhi garis. Fade out 240 ms, map berganti saat gelap, lalu fade in 460 ms. Karakter dijeda selama fade out tanpa mengosongkan tombol arah, dan bergerak sesuai tombol yang masih ditahan setelah masuk map tujuan. Kamera follow tetap pada 100%. Cooldown 800 ms setelah pindah mencegah transisi bolak-balik; preferensi reduced motion melewati fade.
 5. Klik kanan pada garis portal untuk menghapus kedua endpoint. Menghapus map tersimpan menghapus seluruh link terkait, tanpa menghapus kontur yang kebetulan sedang aktif.
 
 ### Penyimpanan dan impor/ekspor

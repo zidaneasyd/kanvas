@@ -7,7 +7,7 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 
 // Jalankan skrip sesuai urutan index.html dengan jam dan kanvas simulasi.
-function loadApp(width = 900, height = 600, storage) {
+function loadApp(width = 900, height = 600, storage, options={}) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
   const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [], miniFrames = [];
@@ -49,6 +49,9 @@ function loadApp(width = 900, height = 600, storage) {
       setAttribute(name, value) { this[name] = value; }
     };
   }
+  const portalClasses=new Set();
+  elements.portalFlash.classList={add(...names){for(const name of names)portalClasses.add(name);},
+    remove(...names){for(const name of names)portalClasses.delete(name);},contains:name=>portalClasses.has(name)};
   Object.assign(elements.kanvas, {
     getContext: () => ctx, addEventListener: listen,
     getBoundingClientRect: () => ({left: 0, top: 0, width, height}),
@@ -76,7 +79,7 @@ function loadApp(width = 900, height = 600, storage) {
       createElement: () => makeElement()},
     Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},
     window: {addEventListener: listen,sessionStorage:storage}, performance: {now: () => now},
-    matchMedia: () => ({addEventListener() {}}), ResizeObserver: class { observe() {} },
+    matchMedia: query => ({matches:query.includes('prefers-reduced-motion')&&Boolean(options.reducedMotion),addEventListener() {}}), ResizeObserver: class { observe() {} },
     requestAnimationFrame(fn) { assert.ok(!frame); frame = fn; return 1; },
     setTimeout(fn,delay) { const id=++nextTimer;timers.set(id,{fn,delay});return id; },
     clearTimeout(id) { timers.delete(id); }
@@ -524,19 +527,38 @@ test('editor portal pilih dua ruas, berpindah peta, dan hapus pasangan melalui k
   tick(21);assert.equal(miniFrames.at(-1).portals.length,0);
 });
 
-test('portal otomatis berpindah map saat lingkaran menyentuh ruas dan kamera follow tetap 100%',()=>{
+test('portal fade out lalu fade in, dua tombol tetap ditahan dan kamera follow tetap 100%',()=>{
   const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
   const storage=memoryStorage(fixture({links:[link],following:true,player:{u:5.4,v:3,facing:{x:1,y:1}}}));
-  const {elements:e,tick,events,sprites,pending}=loadApp(900,600,storage);
+  const {elements:e,tick,events,sprites,pending,hasTimer,fireTimer}=loadApp(900,600,storage);
   tick(1);press(events,'s');press(events,'d');tick(101);
+  assert.equal(storage.snapshot().state.mapId,'A');
+  assert.ok(hasTimer(240));
+  assert.ok(e.portalFlash.classList.contains('fade-out'));
+  events.pagehide();const contact=storage.snapshot().state.player;
+  tick(341);events.pagehide();
+  assert.deepEqual(storage.snapshot().state.player,contact); // tidak bergerak selama fade out
+  fireTimer(240);
   const p=storage.snapshot();
   assert.equal(p.state.mapId,'B');
   assert.ok(p.state.player.u>10.375&&p.state.player.u<10.625);
   assert.equal(p.state.player.v,13);
   assert.ok(p.state.following);
-  tick(117);
+  assert.ok(e.portalFlash.classList.contains('fade-in'));
+  assert.ok(!e.portalFlash.classList.contains('fade-out'));
+  tick(357);tick(441);events.pagehide();
   assert.equal(e.level.value,'100%');
   assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300)<1e-6);
+  const moved=storage.snapshot().state.player;
+  assert.ok(Math.abs(moved.u-p.state.player.u-0.5)<1e-6);
+  assert.equal(moved.v,p.state.player.v);
+  // Melepas S setelah keluar membuat D saja terbaca, tanpa menekan ulang D.
+  events.keyup({key:'s',preventDefault(){}});
+  tick(541);events.pagehide();
+  const right=storage.snapshot().state.player;
+  assert.ok(Math.abs(right.u-moved.u-0.5*Math.SQRT1_2)<1e-6);
+  assert.ok(Math.abs(right.v-moved.v+0.5*Math.SQRT1_2)<1e-6);
+  events.keyup({key:'d',preventDefault(){}});tick(557);
   assert.ok(!pending());
 });
 
@@ -600,15 +622,52 @@ test('Ghost di UI menembus tepi dan kembali pada posisi valid, shortcut tidak be
 test('portal berfungsi pada Ghost dan pulang arah sebaliknya setelah cooldown',()=>{
   const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
   const storage=memoryStorage(fixture({links:[link],ghost:true,player:{u:5.6,v:3,facing:{x:1,y:1}}}));
-  const {elements:e,tick,events}=loadApp(900,600,storage);
-  tick(1);press(events,'s');press(events,'d');tick(101);
+  const {tick,events,fireTimer}=loadApp(900,600,storage);
+  tick(1);press(events,'s');press(events,'d');tick(101);tick(341);fireTimer(240);
   assert.equal(storage.snapshot().state.mapId,'B');
-  tick(117);
-  // Muat ulang setelah transisi; cooldown in-memory memang tidak disimpan.
+  tick(357);
+  // Muat ulang setelah transisi; cooldown dan tombol fisik memang tidak disimpan.
   const next=loadApp(900,600,storage);
-  next.tick(1);press(next.events,'w');press(next.events,'a');next.tick(101);
+  next.tick(1);press(next.events,'w');press(next.events,'a');next.tick(101);next.tick(341);next.fireTimer(240);
   assert.equal(storage.snapshot().state.mapId,'A');
   assert.equal(next.elements.ghostBtn['aria-pressed'],'true');
+});
+
+test('keyup di tengah fade dan reduced motion mempertahankan input yang benar',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const make=()=>memoryStorage(fixture({links:[link],player:{u:5.4,v:3,facing:{x:1,y:1}}}));
+  const storage=make(),a=loadApp(900,600,storage);
+  a.tick(1);press(a.events,'ArrowDown');press(a.events,'ArrowRight');a.tick(101);
+  a.events.keyup({key:'ArrowDown',preventDefault(){}});
+  a.tick(341);a.fireTimer(240);
+  const spawn=storage.snapshot().state.player;
+  a.tick(441);a.events.pagehide();
+  const held=storage.snapshot().state.player;
+  assert.ok(Math.abs(held.u-spawn.u-0.5*Math.SQRT1_2)<1e-6);
+  assert.ok(Math.abs(held.v-spawn.v+0.5*Math.SQRT1_2)<1e-6);
+  a.events.keyup({key:'ArrowRight',preventDefault(){}});a.tick(457);
+  assert.ok(!a.pending());
+  const reduced=make(),b=loadApp(900,600,reduced,{reducedMotion:true});
+  b.tick(1);press(b.events,'s');press(b.events,'d');b.tick(101);
+  assert.equal(reduced.snapshot().state.mapId,'B');
+  assert.ok(!b.hasTimer(240));
+  const start=reduced.snapshot().state.player;
+  b.tick(201);b.events.pagehide();
+  assert.ok(Math.abs(reduced.snapshot().state.player.u-start.u-0.5)<1e-6);
+  assert.equal(reduced.snapshot().state.player.v,start.v);
+});
+
+test('buka dialog selama fade membatalkan transfer dan tidak menyisakan tombol macet',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link],player:{u:5.4,v:3,facing:{x:1,y:1}}}));
+  const a=loadApp(900,600,storage);
+  a.tick(1);press(a.events,'s');press(a.events,'d');a.tick(101);
+  a.elements.mapsBtn.onclick();a.tick(341);a.fireTimer(240);a.tick(357);
+  assert.equal(storage.snapshot().state.mapId,'A');
+  assert.ok(a.elements.portalFlash.classList.contains('fade-in'));
+  assert.ok(a.elements.mapDialog.open&&!a.pending());
+  a.elements.mapClose.onclick();press(a.events,'w');a.tick(457);
+  assert.ok(a.pending());
 });
 
 test('paket animasi v2 di aplikasi: satu piksel asli, timer idle hemat, run, pose belakang dan inspeksi frame',async()=>{

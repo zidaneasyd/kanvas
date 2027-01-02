@@ -206,3 +206,28 @@ test('lintasan acak tetap mempertahankan seluruh lingkaran di dalam map', () => 
     }
   }
 });
+
+test('jeda portal menjaga seluruh key fisik, mengabaikan waktu fade, dan menghormati pelepasan tombol',()=>{
+  const p=createPlayer(()=>{}),shape=[[-8,-8],[8,-8],[8,8],[-8,8]],inside=()=>true;
+  p.setMap(shape,inside);p.setAppearance({});
+  p.keyChange('s',true,0);p.keyChange('ArrowRight',true,0);
+  const before=p.update(100);
+  p.pauseMotion();
+  const paused=p.update(400);
+  assert.equal(paused.u,before.u);assert.equal(paused.v,before.v);
+  p.setMap(shape,inside,true);p.restore({u:0,v:0,facing:{x:1,y:1}},true);
+  p.resumeMotion(400);
+  const moved=p.update(500);
+  assert.ok(Math.abs(moved.u-0.5)<1e-8);assert.equal(moved.v,0);
+  p.pauseMotion();p.keyChange('s',false,600);
+  p.setMap(shape,inside,true);p.restore({u:0,v:0,facing:{x:1,y:1}},true);
+  p.resumeMotion(700);
+  const right=p.update(800);
+  assert.ok(Math.abs(right.u-0.5*Math.SQRT1_2)<1e-8);
+  assert.ok(Math.abs(right.v+0.5*Math.SQRT1_2)<1e-8);
+  p.keyChange('ArrowRight',false,800);
+  assert.equal(p.update(900).running,false);
+  // Map yang dibuka manual masih mengosongkan input.
+  p.keyChange('d',true,900);p.setMap(shape,inside);
+  assert.equal(p.update(1000).running,false);
+});

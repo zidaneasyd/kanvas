@@ -54,7 +54,9 @@
   let world=WorldMaps.createStore(),polygon=null,activeMapId=null,rawCharacter=null;
   let following=false,cropped=false,showFootprint=false,animating=false,minimapShown=true;
   let anchor,fittedCenter,worldUI=null,portalEditor=null;
-  let previousPose=null,cooldown=0;
+  let previousPose=null,cooldown=0,portalTransition=null;
+  const portalFadeOut=240,portalCooldown=800;
+  const portalFlash=byId('portalFlash');
 
   const notice=byId('notice');
   let noticeTimer;
@@ -166,12 +168,50 @@
   });
   canvas.addEventListener('dblclick',()=>{if(!portalEditor?.active)restoreGrid();});
 
+  function finishPortalFade() {
+    portalFlash.classList.remove('fade-out');
+    portalFlash.classList.add('fade-in');
+  }
+  function cancelPortalTransition() {
+    if(!portalTransition)return;
+    clearTimeout(portalTransition.timer);portalTransition=null;
+    finishPortalFade();player.resumeMotion(performance.now());
+  }
+  function beginPortalTransition(id,entry) {
+    const transition={timer:null};
+    portalTransition=transition;
+    player.pauseMotion();
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function complete() {
+      if(portalTransition!==transition)return;
+      if(portalEditor.active||worldUI.blocked||!world.get(id)) {
+        cancelPortalTransition();return;
+      }
+      portalTransition=null;
+      // setMap/restore mempertahankan seluruh key yang masih ditahan.
+      // Input dilepas atau diubah selama fade pun tetap dihormati.
+      const loaded=loadMap(id,false,entry,true);
+      const now=performance.now();
+      cooldown=now+portalCooldown;
+      player.resumeMotion(now);
+      finishPortalFade();
+      if(loaded)notify(id+' dimuat melalui portal.');
+    }
+    if(reduced)complete();
+    else {
+      portalFlash.classList.remove('fade-in');
+      portalFlash.classList.add('fade-out');
+      transition.timer=setTimeout(complete,portalFadeOut);
+    }
+  }
+
   // Satu pintu masuk untuk map acak, recall, portal, dan pemulihan projek.
-  function installMap(points,{id=null,cutMode=false,entry=null}={}) {
+  function installMap(points,{id=null,cutMode=false,entry=null,preserveInput=false}={}) {
+    if(!preserveInput)cancelPortalTransition();
     if(following)camera.setFollow(false);
     camera.setLimits(null);
     polygon=points;activeMapId=id;
-    renderer.setPolygon(points);
+    renderer.setPolygon(points,preserveInput);
     previousPose=null;
     if(points) {
       camera.fit(points);
@@ -183,7 +223,7 @@
       byId('area').textContent='';
     }
     setCut(cutMode,true);
-    if(entry)player.restore(entry);
+    if(entry)player.restore(entry,preserveInput);
     syncPortals();
     updateControls();
     changed();
@@ -208,10 +248,10 @@
       return record;
     } catch(error){notify(error.message);return null;}
   }
-  function loadMap(id,keepEditor=false,entry=null) {
+  function loadMap(id,keepEditor=false,entry=null,preserveInput=false) {
     const record=world.get(id);if(!record)return false;
     if(!keepEditor)portalEditor?.stop();
-    installMap(record.polygon.map(p=>p.slice()),{id,cutMode:true,entry});
+    installMap(record.polygon.map(p=>p.slice()),{id,cutMode:true,entry,preserveInput});
     session?.save();
     return true;
   }
@@ -291,7 +331,7 @@
     const prior=previousPose;
     previousPose={u:pose.u,v:pose.v};
     if(pose.running)changed();
-    if(portalEditor.active||worldUI.blocked||time<cooldown||!activeMapId)return;
+    if(portalTransition||portalEditor.active||worldUI.blocked||time<cooldown||!activeMapId)return;
     for(const p of world.portals(activeMapId)) {
       if(!WorldPortal.touches(pose,p,renderer.contains,prior))continue;
       const destination=world.get(p.destination.mapId);
@@ -299,12 +339,7 @@
       const grid=Polygon.interiorGrid(destination.polygon);
       const entry=WorldPortal.entry(p.destination.segment,grid.contains);
       if(!entry)continue;
-      cooldown=time+700;
-      if(loadMap(destination.id,false,entry)) {
-        const flash=byId('portalFlash');
-        flash.classList.remove('flash');void flash.offsetWidth;flash.classList.add('flash');
-        notify(destination.id+' dimuat melalui portal.');
-      }
+      beginPortalTransition(destination.id,entry);
       break;
     }
   });

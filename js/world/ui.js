@@ -94,7 +94,7 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
   function refresh() {
     const n=getStore().all().length;
     count.textContent=String(n);count.hidden=n===0;
-    mapsButton.title='Peta tersimpan ('+n+') · M';
+    mapsButton.title='Peta tersimpan ('+n+')';
     byId('saveMapBtn').disabled=!hasMap();
     if(dialog.open)render();
   }

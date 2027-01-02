@@ -9,7 +9,7 @@ function createCharacterController(requestDraw) {
     a:'left', arrowleft:'left', d:'right', arrowright:'right'
   };
   let appearance, position, contains, motion, previousTime, mapPoints;
-  let ghost=false;
+  let ghost=false, paused=false;
   let facing = {x:0, y:1}, side=1, animationKey=null, animationStart=0;
   function resetAnimation() { animationKey=null;animationStart=0; }
 
@@ -19,8 +19,8 @@ function createCharacterController(requestDraw) {
     previousTime = null;
   }
 
-  function setMap(points, inside) {
-    stop();
+  function setMap(points, inside, preserveInput=false) {
+    if(!preserveInput){stop();paused=false;}
     contains = inside;
     mapPoints = points;
     position = points ? CharacterCollision.spawn(points, inside) : null;
@@ -29,13 +29,13 @@ function createCharacterController(requestDraw) {
   }
 
   function setAppearance(next) {
-    stop();
+    stop();paused=false;
     appearance = next;resetAnimation();
     requestDraw();
   }
 
   function move(time) {
-    if (!motion) return false;
+    if (paused || !motion) return false;
     const elapsed = Math.max(0, Math.min(100, time-previousTime));
     previousTime = Math.max(time, previousTime);
     const distance=speed*elapsed/1000;
@@ -51,13 +51,7 @@ function createCharacterController(requestDraw) {
     return Boolean(travel);
   }
 
-  function keyChange(key, down, time) {
-    key = key.toLowerCase();
-    if (!position || !appearance || !Object.hasOwn(bindings,key)) return false;
-    if (keys.has(key) === down) return true;
-    move(time);
-    if (down) keys.add(key);
-    else keys.delete(key);
+  function rebuildMotion(time) {
     const active = new Set([...keys].map(k => bindings[k]));
     const x = Number(active.has('right')) - Number(active.has('left'));
     const y = Number(active.has('down')) - Number(active.has('up'));
@@ -65,6 +59,26 @@ function createCharacterController(requestDraw) {
     const length = Math.hypot(du,dv);
     motion = length ? {du:du/length, dv:dv/length, start:time} : null;
     previousTime = time;
+  }
+  // Jeda perpindahan, bukan reset keyboard. Keyup/keydown tetap diproses.
+  function pauseMotion() {
+    paused=true;
+    requestDraw();
+  }
+  function resumeMotion(time) {
+    paused=false;
+    rebuildMotion(time); // rebase jam, jangan hitung durasi fade sebagai jarak gerak
+    requestDraw();
+  }
+
+  function keyChange(key, down, time) {
+    key = key.toLowerCase();
+    if (!position || !appearance || !Object.hasOwn(bindings,key)) return false;
+    if (keys.has(key) === down) return true;
+    move(time);
+    if (down) keys.add(key);
+    else keys.delete(key);
+    rebuildMotion(time);
     requestDraw();
     return true;
   }
@@ -73,7 +87,7 @@ function createCharacterController(requestDraw) {
     if (!position || !appearance) return null;
     const running = move(time);
     // rAF pertama bisa memiliki waktu sebelum keydown. Tunggu hingga ada selang waktu.
-    if (motion && (running || time <= motion.start)) requestDraw();
+    if (!paused && motion && (running || time <= motion.start)) requestDraw();
     let visual=null;
     if(appearance.pack) {
       const selection=CharacterAnimation.select(appearance.pack,facing,running,side);
@@ -96,11 +110,11 @@ function createCharacterController(requestDraw) {
   function snapshot() {
     return position?{...position,facing:{...facing},...(appearance?.pack?{side}:{})}:null;
   }
-  function restore(saved) {
+  function restore(saved, preserveInput=false) {
     if(!position||!mapPoints||!saved) return false;
     const proposed={u:saved.u,v:saved.v};
     if(!Object.values(proposed).every(n=>Number.isFinite(n)&&Math.abs(n)<1e7)) return false;
-    stop();
+    if(!preserveInput){stop();paused=false;}
     position=ghost||CharacterCollision.canOccupy(proposed,contains)?proposed:
       CharacterCollision.nearest(mapPoints,contains,proposed);
     if([-1,0,1].includes(saved.facing?.x)&&[-1,0,1].includes(saved.facing?.y)&&
@@ -111,7 +125,7 @@ function createCharacterController(requestDraw) {
     return true;
   }
 
-  return {setMap, setAppearance, keyChange, stop, update, setGhost, snapshot, restore,
+  return {setMap, setAppearance, keyChange, stop, update, setGhost, snapshot, restore, pauseMotion, resumeMotion,
           get ghost() { return ghost; },
           get ready() { return Boolean(position && appearance); }};
 }

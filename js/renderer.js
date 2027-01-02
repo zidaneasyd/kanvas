@@ -47,13 +47,13 @@ function createRenderer(ctx, camera, fps, render, minimap) {
     requestDraw();
   }
 
-  function setPolygon(points) {
+  function setPolygon(points, preserveInput=false) {
     polygon = points;
     minimap.setMap(points);
     grid = points ? Polygon.interiorGrid(points) : null;
     if (cutGrid) cutGrid = grid;
     tile=null;portals=[];preview=null;hover=null;
-    player.setMap(points, contains);
+    player.setMap(points, contains, preserveInput);
   }
 
   // Gabungkan semua perubahan sebelum layar diperbarui dalam satu frame.
