@@ -299,6 +299,47 @@ test('kamera tidak tersesat di lekukan ketika poligon lebih besar dari layar', (
   assert.ok(Math.max(Math.abs(x), -y) > 19);
 });
 
+function assertFollowBounds(path,width=900,height=600) {
+  for(const [axis,size] of [[0,width],[1,height]]) {
+    const coords=path.map(p=>p[axis]),min=Math.min(...coords),max=Math.max(...coords);
+    if(max-min<=size+1e-6)assert.ok(Math.abs((min+max)/2-size/2)<1e-6);
+    else assert.ok(min<=1e-6&&max>=size-1e-6);
+  }
+}
+
+test('kamera follow membatasi tiap sumbu, menghitung ulang saat resize dan map diganti',()=>{
+  const source=readFileSync(join(__dirname,'../js/camera.js'),'utf8');
+  const button={};
+  const createCamera=vm.runInNewContext(source+'\ncreateCamera',{
+    document:{getElementById:()=>button,addEventListener(){}},window:{addEventListener(){}}
+  });
+  const camera=createCamera({addEventListener(){},classList:{add(){},remove(){}}},()=>{});
+  const map=[[10,20],[50,20],[50,60],[10,60]];
+  camera.resize(900,600);
+  camera.setLimits(map,false);
+  camera.setFollow(true);
+  for(const [u,v] of [[30,40],[10,40],[50,40],[30,20],[30,60],[10,20],[50,60]]) {
+    camera.track({u,v});
+    assertFollowBounds(map.map(p=>camera.screen(...p)));
+  }
+  camera.track({u:30,v:40});
+  assert.deepEqual(Array.from(camera.screen(30,40)),[450,300]);
+  camera.resize(3000,600);
+  camera.track({u:50,v:40});
+  assertFollowBounds(map.map(p=>camera.screen(...p)),3000,600);
+  const moved=Array.from(camera.screen(50,40));
+  camera.track({u:49,v:39});
+  assert.equal(camera.screen(50,40)[0],moved[0]); // lebar map muat; sumbu X terkunci
+  assert.equal(camera.screen(49,39)[1],300); // sumbu Y masih bisa mengikuti
+  const small=[[-4,-3],[0,-3],[0,1],[-4,1]];
+  camera.setLimits(small,true);
+  camera.track({u:-3,v:0});
+  assertFollowBounds(small.map(p=>camera.screen(...p)),3000,600);
+  const origin=Array.from(camera.screen(0,0));
+  camera.track({u:-1,v:-2,followHeightPx:8});
+  assert.deepEqual(Array.from(camera.screen(0,0)),origin);
+});
+
 async function uploadCharacter(elements, data) {
   elements.characterFile.files = [{text: async () => JSON.stringify(data)}];
   await elements.characterFile.onchange();
@@ -322,15 +363,15 @@ test('unggah sebelum map, kamera mengikuti kaki dan kembali ke tampilan manual t
   assert.equal(e.follow['aria-pressed'],'true');
   assert.equal(e.level.value,'100%');
   assert.ok(e.in.disabled && e.out.disabled && e.reset.disabled);
-  tick(2);
-  assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
+  const focused=tick(2);
+  assertFollowBounds(focused[1][2]);
   assert.deepEqual(sprites[0].args.slice(1),[-1,-2,3,2]);
   assert.equal(sprites[0].smooth,false);
   assert.ok(!pending());
   events.keydown({key:'a',preventDefault() {}});
   const moved = tick(12);
   assert.ok(sprites[0].flip);
-  assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
+  assertFollowBounds(moved[1][2]);
   assert.ok(pending());
   events.wheel({clientX:150,clientY:50,deltaY:300,preventDefault() {}});
   events.blur();
@@ -353,7 +394,8 @@ test('ganti JSON pada mode potong, kesalahan impor dan map baru menjaga aset ser
   assert.equal(grid[0],'#3b3b3b');
   assert.equal(foot[2].length,1);
   const [[fx,fy,rx,ry,rotation,start,end]] = foot[2];
-  assert.ok(Math.hypot(fx-450,fy-300)<1e-6);
+  assert.deepEqual([fx,fy],sprites[0].center);
+  assertFollowBounds(grid[2]);
   assert.ok(Math.abs(rx-32*Math.SQRT2*3/8)<1e-6);
   assert.ok(Math.abs(ry-16*Math.SQRT2*3/8)<1e-6);
   assert.deepEqual([rotation,start,end],[0,0,2*Math.PI]);
@@ -367,9 +409,9 @@ test('ganti JSON pada mode potong, kesalahan impor dan map baru menjaga aset ser
   tick(40);
   assert.equal(e.follow['aria-pressed'],'false');
   assert.equal(sprites[0].args[0],original);
-  e.follow.onclick();tick(50);
+  e.follow.onclick();const [nextGrid]=tick(50);
   assert.equal(e.level.value,'100%');
-  assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
+  assertFollowBounds(nextGrid[2]);
   assert.ok(!pending());
 });
 
@@ -481,6 +523,45 @@ function fixture({links=[],ghost=false,following=false,player={u:3,v:3,facing:{x
       animating:false,camera:{center:[3,3],zoom:1,preferredZoom:2}}};
 }
 
+function largeFollowFixture() {
+  const p=fixture({following:true});
+  p.maps[0].polygon=p.state.polygon=[[-17,-17],[23,-17],[23,23],[-17,23]];
+  return p;
+}
+
+test('kamera berhenti di empat tepi map, karakter tetap bergerak lalu kamera menyusul kembali',()=>{
+  for(const [key,back,axis,sign,u,v] of [
+    ['d','a',0,1,35,5],['a','d',0,-1,5,35],['w','s',1,-1,5,5],['s','w',1,1,35,35]
+  ])for(const cropped of [false,true]) {
+    const p=fixture({following:true,player:{u,v,facing:{x:0,y:1}}});
+    p.maps[0].polygon=p.state.polygon=[[0,0],[40,0],[40,40],[0,40]];
+    p.state.cropped=cropped;
+    const storage=memoryStorage(p),a=loadApp(900,600,storage);
+    const before=a.tick(1)[cropped?0:1][2],center=a.sprites[0].center.slice();
+    const mini=a.miniFrames.at(-1);
+    const edge=(sign===1?Math.max:Math.min)(...before.map(point=>point[axis]));
+    assert.ok(Math.abs(edge-(sign===1?[900,600][axis]:0))<1e-6);
+    press(a.events,key);
+    const after=a.tick(101)[cropped?0:1][2];
+    assert.deepEqual(after,before); // map dan kamera diam
+    assert.ok(sign*(a.sprites[0].center[axis]-center[axis])>1);
+    assert.deepEqual(a.miniFrames.at(-1).frame.rect,mini.frame.rect);
+    assert.notDeepEqual(a.miniFrames.at(-1).fills[1],mini.fills[1]); // panah tetap maju
+    a.events.pagehide();
+    const moved=storage.snapshot().state.player;
+    assert.ok(Math.hypot(moved.u-u,moved.v-v)>0.49); // posisi dunia benar-benar berubah
+    a.events.keyup({key,preventDefault(){}});
+    press(a.events,back);
+    let path;
+    for(let t=201;t<=2101;t+=100)path=a.tick(t)[cropped?0:1][2];
+    assert.notDeepEqual(path,before);
+    assert.ok(Math.abs(a.sprites[0].center[axis]-[450,300][axis])<1e-6);
+    assertFollowBounds(path);
+    a.events.keyup({key:back,preventDefault(){}});
+    a.tick(2111);
+  }
+});
+
 test('dropdown ukuran, custom dan plus membuat map langsung Cut sambil menjaga world dan sprite',()=>{
   const links=[{id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}}];
   const project=fixture({links,ghost:true,following:true,player:{u:3,v:3,elevation:2,facing:{x:1,y:0}}});
@@ -563,7 +644,7 @@ function graphLink(a) {
 }
 
 test('tap Spasi menaikkan 8 px, kamera follow tetap di kaki, garis hanya bersama collision',()=>{
-  const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage),e=a.elements;
+  const storage=memoryStorage(largeFollowFixture()),a=loadApp(900,600,storage),e=a.elements;
   const base=a.tick(1),center=a.sprites[0].center;
   assert.equal(e.level.value,'100%');assert.equal(e.jumpMode['aria-pressed'],'false');
   const before=storage.snapshot().state;
@@ -630,7 +711,7 @@ test('terbang menembus batas dan portal tanpa Ghost, lalu J mendarat pada petak 
 });
 
 test('hold Space naik mulus, lepas dibulatkan turun/naik, lalu J membatalkan kenaikan',()=>{
-  const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage);
+  const storage=memoryStorage(largeFollowFixture()),a=loadApp(900,600,storage);
   a.tick(1);press(a.events,' ');
   const height=(time)=>{
     const lines=a.tick(time),line=lines.find(s=>s[0]==='#2684ff');
@@ -885,8 +966,9 @@ test('portal fade out lalu fade in, dua tombol tetap ditahan dan kamera follow t
   assert.ok(!e.portalFlash.classList.contains('fade-out'));
   tick(357);tick(441);events.pagehide();
   assert.equal(e.level.value,'100%');
-  assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300)<1e-6);
   const moved=storage.snapshot().state.player;
+  const expected=screenOf({center:[13,13],zoom:1},moved.u,moved.v);
+  assert.ok(Math.hypot(sprites[0].center[0]-expected[0],sprites[0].center[1]-expected[1])<1e-6);
   assert.ok(Math.abs(moved.u-p.state.player.u-0.5)<1e-6);
   assert.equal(moved.v,p.state.player.v);
   // Melepas S setelah keluar membuat D saja terbaca, tanpa menekan ulang D.
@@ -1594,7 +1676,7 @@ test('karakter bawaan bisa bergerak, mengikuti kamera, dan memakai collision seb
   const {u,v}=storage.snapshot().state.player;
   assert.ok(u>=0.375-1e-6&&v<=5.625+1e-6);
   assert.notDeepEqual([u,v],[3,3]);assert.equal(storage.snapshot().character,null);
-  press(a.events,'c');a.tick(1620);assert.deepEqual(a.sprites[0].center,[450,300]);
+  press(a.events,'c');a.tick(1620);assert.deepEqual(a.sprites[0].center,screenOf({center:[3,3],zoom:1},u,v));
 });
 
 test('unggah JSON mengganti satu-satunya visual karakter tanpa mengubah posisi, termasuk setelah reload',async()=>{
@@ -1628,7 +1710,7 @@ test('karakter bawaan sprint melalui portal tanpa sprite JSON',()=>{
 });
 
 test('karakter bawaan memakai elevasi, jump dan Ghost pada visual yang sama',()=>{
-  const project=fixture({following:true});project.character=null;
+  const project=largeFollowFixture();project.character=null;
   const storage=memoryStorage(project),a=loadApp(900,600,storage);
   a.tick(1);const image=a.sprites[0].args[0];
   press(a.events,' ');a.tick(161);

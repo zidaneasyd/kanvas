@@ -32,14 +32,14 @@ Unggahan JSON mengganti visual karakter yang sama, bukan membuat karakter atau o
 - Terbang menembus batas map dan mengabaikan portal ground, tanpa mengaktifkan Ghost atau membuat sprite transparan. Posisi U/V masih diproyeksikan pada grid dasar.
 - Ikon Jump atau tombol **J** menukar mode; mengaktifkan Jump membatalkan kenaikan level dan menurunkan karakter dengan gravitasi. Jika mendarat di luar kontur, karakter kembali ke petak valid terdekat kecuali Ghost masih aktif. Dari ground, Spasi melompat hingga 16 piksel dan kembali setelah 600 ms; tidak ada double jump.
 - Arah, X, Spasi/Z dan toggle J/G/C/H dapat digunakan bersamaan tanpa mengosongkan tombol gerak. Gunakan WASD atau panah untuk semua arah. Spasi dan Z tetap dapat digunakan. Pada arah yang berlawanan, tombol terakhir yang ditekan menang pada sumbu tersebut; saat dilepaskan, input yang masih ditahan tetap berlaku.
-- Kamera follow mengikuti elevasi tetap dan penurunan dari terbang, tetapi tidak ikut naik-turun saat lompatan biasa. Garis biru 1 px hanya muncul bersama overlay collision (**H**).
+- Kamera follow mengikuti elevasi tetap dan penurunan dari terbang selama masih dalam batas map, tetapi tidak ikut naik-turun saat lompatan biasa. Garis biru 1 px hanya muncul bersama overlay collision (**H**).
 - Saat melompat, naik, melayang atau turun, karakter menggunakan pose statis sesuai arah hadap dari JSON. Animasi jalan/idle aktif kembali sesuai gerakan setelah mendarat; input dan kecepatan tidak berubah.
 - Level terbang dan mode Jump disimpan untuk pemulihan sesi/proyek; lompatan aktif kembali ke ground saat reload. Membuka map secara manual mereset ketinggian.
 
 
 1. Klik ikon poligon untuk membuat peta. Karakter bawaan langsung muncul di petak valid terdekat dari tengah peta. Ikon unggah dapat digunakan kapan saja untuk mengganti visual dengan satu JSON lokal.
 2. Gunakan **WASD** atau **tombol panah**. Tekan dua tombol untuk arah diagonal. Kecepatan normal di bidang peta 5 petak/detik. Tahan **X** sambil bergerak untuk sprint 30 petak/detik (6×); lepaskan X untuk kembali ke kecepatan normal. Saat menyentuh dinding, karakter bisa bergeser mengikuti sisinya. Batas berlaku pada grid penuh dan potongan.
-3. **C** atau ikon kamera mengunci titik kaki di tengah layar pada zoom 100%. Tekan lagi untuk memulihkan posisi dan zoom kamera manual sebelumnya. **H** atau ikon tapak menampilkan batas tabrakan lingkaran berdiameter ¾ petak (elips 2:1 pada layar).
+3. **C** atau ikon kamera mengikuti titik kaki pada zoom 100% selama viewport masih berada dalam batas proyeksi kontur map. Kamera berhenti secara independen pada tepi horizontal dan vertikal; karakter tetap dapat bergerak sesuai aturan collision. Jika map muat pada suatu sumbu, map dipusatkan pada sumbu tersebut. Kamera ikut bergerak lagi ketika karakter kembali ke area yang dapat diikuti. Tekan lagi untuk memulihkan posisi dan zoom kamera manual sebelumnya. **H** atau ikon tapak menampilkan batas tabrakan lingkaran berdiameter ¾ petak (elips 2:1 pada layar).
 
 Contoh format JSON minimal
 

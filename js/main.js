@@ -173,7 +173,7 @@
     newMap.hidden=!active;
     tools.setAttribute('data-cut',String(active));
     renderer.setCut(active);
-    camera.setLimits(active?polygon:null);
+    camera.setLimits(polygon,active);
     changed();
   }
   cut.onclick=()=>setCut(true);
