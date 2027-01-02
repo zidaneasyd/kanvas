@@ -26,7 +26,9 @@ function verify(maps,links,out) {
     assert.deepEqual(actual.path.at(-1),actual.b.point);
     for(let i=1;i<actual.path.length;i++) {
       const a=actual.path[i-1],b=actual.path[i];
-      assert.ok(Math.abs(b[0]-a[0])>1e-9&&Math.abs(Math.abs(b[0]-a[0])-2*Math.abs(b[1]-a[1]))<1e-8,'connector follows a U/V isometric axis');
+      assert.ok(Math.hypot(b[0]-a[0],b[1]-a[1])>1e-9);
+      if(actual.path.length>2)assert.ok(Math.abs(Math.abs(b[0]-a[0])-2*Math.abs(b[1]-a[1]))<1e-8,'detour follows U/V');
+
     }
   }
   // All actual footprints remain within their equal-sized UV slot.
@@ -98,4 +100,27 @@ test('blok 98x98 + celah 8, layout mengikuti posisi tersimpan serta portal ikut 
   const updated=layout(maps,links,'C',swapped);verify(maps,links,updated);
   assert.deepEqual(updated.slots,swapped);assert.notDeepEqual(initial.links[0].a.point,updated.links[0].a.point);
   assert.deepEqual(updated,layout(maps,links,'C',swapped));
+});
+
+test('sambungan bebas sudut langsung titik tengah ke titik tengah, belok hanya ketika terhalang',()=>{
+  const router=vm.runInContext('WorldLayout',env),a=project([0,0]),b=project([10,4]);
+  assert.deepEqual(JSON.parse(JSON.stringify(router.route(a,b,[]))),[a,b]);
+  const obstacle={points:[[4,1],[6,1],[6,3],[4,3]].map(project)};
+  const path=JSON.parse(JSON.stringify(router.route(a,b,[obstacle])));
+  assert.deepEqual(path[0],a);assert.deepEqual(path.at(-1),b);assert.ok(path.length>2);
+  for(let i=1;i<path.length;i++) {
+    const [u,v]=router.unproject(path[i-1]),[x,y]=router.unproject(path[i]);
+    assert.ok(u===x||v===y);
+    if(v===y&&v>1&&v<3)assert.ok(Math.max(u,x)<=4||Math.min(u,x)>=6);
+    if(u===x&&u>4&&u<6)assert.ok(Math.max(v,y)<=1||Math.min(v,y)>=3);
+  }
+});
+
+test('portal pada blok berbeda dengan titik tengah tidak segaris tetap tersambung langsung',()=>{
+  const maps=[rect('A',0,0,10,10),rect('B',20,20,10,10)];
+  const links=[link('p','A',[10,1,10,3],'B',[20,26,20,28])];
+  const out=layout(maps,links,'A',[{mapId:'A',u:0,v:0},{mapId:'B',u:1,v:0}]);
+  verify(maps,links,out);
+  const w=out.links[0];assert.equal(w.path.length,2);
+  assert.notEqual(Math.abs(w.b.point[0]-w.a.point[0]),2*Math.abs(w.b.point[1]-w.a.point[1]));
 });

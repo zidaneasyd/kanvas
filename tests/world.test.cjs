@@ -161,3 +161,24 @@ test('proyek v3 membawa posisi blok dan proyek lama tetap dapat dibuka',()=>{
   const old=plain(data);delete old.graphSlots;
   assert.deepEqual(plain(Project.parse(old).world.graphSlots()),[]);
 });
+
+test('ID kosong pada file lama dibuat deterministik, nama diubah tanpa merusak referensi',()=>{
+  const data={format:'kanvas-project',version:3,mode:'procedural-sprite',
+    maps:[{polygon:box(0,0),name:'Kampung'},{id:'B',polygon:box(10,10)}],
+    links:[],character:null,state:{polygon:box(0,0),mapId:null}};
+  const p=Project.parse(data),id=p.world.all()[0].id;
+  assert.equal(id,Maps.idOf(box(0,0)));assert.equal(p.state.mapId,id);
+  assert.equal(Project.parse(data).world.all()[0].id,id);
+  const w=p.world,l=w.link({mapId:id,segment:[6,2,6,4]},{mapId:'B',segment:[10,12,10,14]});
+  w.setGraphSlots([{mapId:id,u:0,v:0},{mapId:'B',u:1,v:0}]);
+  const before=plain(w.snapshot());
+  assert.throws(()=>w.rename(id,'a'.repeat(81)),/80 karakter/);
+  w.rename(id,'  Desa  ');assert.equal(w.get(id).name,'Desa');assert.equal(w.get(id).id,id);
+  assert.deepEqual(plain(w.allLinks()),before.links);assert.deepEqual(plain(w.graphSlots()),before.graphSlots);
+  const restored=Project.parse(plain(Project.build(w,p.state,null))).world;assert.equal(restored.get(id).name,'Desa');
+  w.rename(id,'');assert.equal(w.get(id).name,undefined);
+  assert.equal(w.allLinks()[0].id,l.id);
+  const collision=Maps.createStore();
+  collision.replace({maps:[{polygon:box(0,0)},{id,polygon:box(20,20)}],links:[]});
+  assert.notEqual(collision.all()[0].id,id);assert.equal(collision.all()[1].id,id);
+});

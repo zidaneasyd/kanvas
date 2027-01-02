@@ -69,19 +69,20 @@ function loadApp(width = 900, height = 600, storage, options={}) {
   };
   Object.assign(elements.minimap,{getContext:()=>miniCtx,
     getBoundingClientRect:()=>({width:Math.min(220,width*0.4),height:Math.min(160,height*0.27)})});
-  const graphFrames=[];
+  const graphFrames=[],resizeObservers=new Map();
+  let graphWidth=width*0.95,graphHeight=height*0.85;
   let graphPath=[];
   const graphCtx={
-    setTransform(){},clearRect(){graphFrames.push({fills:[],strokes:[],blocks:[]});},
+    setTransform(){},clearRect(){graphFrames.push({fills:[],strokes:[],blocks:[],labels:[]});},
     beginPath(){graphPath=[];},moveTo(x,y){graphPath.push([x,y]);},lineTo(x,y){graphPath.push([x,y]);},
     closePath(){},fill(){const entry={points:graphPath.slice(),style:this.fillStyle};
       if(['#71859a20','#71859a0c','#70bdff38','#fbbf7230'].includes(this.fillStyle))graphFrames.at(-1).blocks.push(entry);
       else graphFrames.at(-1).fills.push(entry);},
     stroke(){graphFrames.at(-1).strokes.push({points:graphPath.slice(),style:this.strokeStyle,width:this.lineWidth});},
-    arc(x,y){graphPath.push([x,y]);},fillText(){}
+    arc(x,y){graphPath.push([x,y]);},fillText(text,x,y){graphFrames.at(-1).labels.push({text,x,y});}
   };
   Object.assign(elements.graphCanvas,{getContext:()=>graphCtx,
-    getBoundingClientRect:()=>({left:0,top:0,width:width*0.95,height:height*0.85}),
+    getBoundingClientRect:()=>({left:0,top:0,width:graphWidth,height:graphHeight}),
     setPointerCapture(){},hasPointerCapture:()=>false});
   Object.assign(elements.inspectPreview, {width:280,height:220,getContext:() => ({
     clearRect() {}, strokeRect() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {},
@@ -93,7 +94,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
       createElement: () => makeElement()},
     Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},
     window: {addEventListener: listen,sessionStorage:storage}, performance: {now: () => now},
-    matchMedia: query => ({matches:query.includes('prefers-reduced-motion')&&Boolean(options.reducedMotion),addEventListener() {}}), ResizeObserver: class { observe() {} },
+    matchMedia: query => ({matches:query.includes('prefers-reduced-motion')&&Boolean(options.reducedMotion),addEventListener() {}}), ResizeObserver: class { constructor(fn){this.fn=fn;} observe(el){resizeObservers.set(el,this.fn);} },
     requestAnimationFrame(fn) { assert.ok(!frame); frame = fn; return 1; },
     setTimeout(fn,delay) { const id=++nextTimer;timers.set(id,{fn,delay});return id; },
     clearTimeout(id) { timers.delete(id); }
@@ -113,7 +114,7 @@ function loadApp(width = 900, height = 600, storage, options={}) {
     assert.ok(entry,'timer '+delay+' tidak ditemukan');
     timers.delete(entry[0]);entry[1].fn();
   }
-  return {elements, events, tick, sprites, previews,downloads,miniFrames,graphFrames, pending: () => Boolean(frame),
+  return {elements, events, tick, sprites, previews,downloads,miniFrames,graphFrames,resizeGraph:(w,h)=>{graphWidth=w;graphHeight=h;resizeObservers.get(elements.graphCanvas)?.();}, pending: () => Boolean(frame),
     idle:()=>fireTimer(),hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),fireTimer};
 }
 
@@ -872,7 +873,7 @@ test('graf spasial terpisah, garis portal enam strip, pan/zoom dan pilihan map',
   assert.equal(wire.length,1);
   for(let i=1;i<wire[0].points.length;i++) {
     const a=wire[0].points[i-1],b=wire[0].points[i];
-    assert.ok(Math.abs(Math.abs(b[0]-a[0])-2*Math.abs(b[1]-a[1]))<1e-6);
+    if(wire[0].points.length>2)assert.ok(Math.abs(Math.abs(b[0]-a[0])-2*Math.abs(b[1]-a[1]))<1e-6);
   }
   const first=before.fills[0].points;
   e.graphZoomIn.onclick();
@@ -1052,4 +1053,50 @@ test('drag blok Alt+M: swap, pindah ke kosong, pan tengah, simpan sesi dan perta
   const restored=loadApp(900,600,storage);restored.tick(1);press(restored.events,'m',{altKey:true});
   assert.deepEqual(storage.snapshot().graphSlots,moved);
   assert.deepEqual(storage.snapshot().links,[link]);assert.equal(storage.snapshot().state.mapId,'A');
+});
+
+test('nama map di Alt+M dan daftar tersimpan, ID/portal/slot tetap sama',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link]})),a=loadApp(900,600,storage);a.tick(1);
+  const {elements:e,events,graphFrames}=a;press(events,'m',{altKey:true});
+  const before=storage.snapshot();
+  assert.equal(e.graphMapId.textContent,'ID: A');
+  assert.ok(graphFrames.at(-1).labels.some(l=>l.text==='A'));
+  e.graphName.value='Desa Timur';e.graphRename.onclick();
+  const renamed=storage.snapshot();
+  assert.equal(renamed.maps.find(m=>m.id==='A').name,'Desa Timur');
+  assert.deepEqual(renamed.graphSlots,before.graphSlots);assert.deepEqual(renamed.links,before.links);
+  assert.deepEqual(renamed.state,before.state);
+  assert.ok(graphFrames.at(-1).labels.some(l=>l.text==='A'));
+  assert.ok(graphFrames.at(-1).labels.some(l=>l.text==='Desa Timur'));
+  assert.match(e.graphSelect.children[0].textContent,/Desa Timur.*A/);
+  assert.match(e.graphLinkSelect.children[1].textContent,/Desa Timur/);
+  e.graphSelect.value='B';e.graphSelect.onchange();e.graphName.value='Pasar';e.graphRename.onclick();
+  e.graphClose.onclick();e.mapsBtn.onclick();
+  const row=e.mapList.children[0];assert.equal(row.children[0].children[1].children[0].textContent,'Desa Timur');
+  row.children[1].onclick();
+  const editor=e.mapList.children[0].children.at(-1);
+  editor.children[0].value='Desa Baru';editor.children[1].onclick();
+  assert.equal(storage.snapshot().maps.find(m=>m.id==='A').name,'Desa Baru');
+  assert.equal(storage.snapshot().maps.find(m=>m.id==='B').name,'Pasar');
+  assert.deepEqual(storage.snapshot().links,[link]);
+});
+
+test('zoom dan pan graf dipertahankan saat editor portal mengubah ukuran canvas dan saat simpan',()=>{
+  const storage=memoryStorage(fixture()),a=loadApp(900,600,storage);a.tick(1);
+  const {elements:e,events,graphFrames}=a;press(events,'m',{altKey:true});
+  e.graphZoomIn.onclick();e.graphZoomIn.onclick();
+  const original=graphFrames.at(-1).fills[0].points;
+  const [p,q]=original,evt={button:0,pointerId:1,clientX:(p[0]+q[0])/2,clientY:(p[1]+q[1])/2,preventDefault(){}};
+  e.graphCanvas.listeners.pointerdown(evt);e.graphCanvas.listeners.pointerup(evt);
+  assert.equal(e.graphEditActions.hidden,false);
+  a.resizeGraph(855,470);
+  const shifted=graphFrames.at(-1).fills[0].points;
+  assert.deepEqual(shifted,original.map(([x,y])=>[x,y-20]));
+  e.graphSelect.value='B';e.graphSelect.onchange();assert.equal(e.graphConnect.disabled,false);
+  e.graphConnect.onclick();
+  assert.deepEqual(graphFrames.at(-1).fills[0].points,shifted);
+  a.resizeGraph(855,510);
+  assert.deepEqual(graphFrames.at(-1).fills[0].points,original);
+  assert.equal(storage.snapshot().links.length,1);
 });

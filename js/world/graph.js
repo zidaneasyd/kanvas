@@ -6,6 +6,8 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
   const summary=byId('graphSummary'),ctx=canvas.getContext('2d');
   const hint=byId('graphHint'),actions=byId('graphEditActions'),widthInput=byId('graphWidth'),connect=byId('graphConnect');
   const linkSelect=byId('graphLinkSelect'),linkActions=byId('graphLinkActions'),deleteButton=byId('graphDeleteLink');
+  const details=byId('graphMapDetails'),mapIdLabel=byId('graphMapId'),nameInput=byId('graphName'),renameButton=byId('graphRename');
+  const mapLabel=id=>{const m=getStore().get(id);return m?.name||id;};
   let selectedLink=null,hoverLink=null,editingId=null,deletePending=false,keepSource=null,keepTarget=null;
   let source=null,target=null,sourceEnd=null,targetEnd=null,hover=null,portalWidth=2,message='',draftPath=null;
   let layout=null,scale=1,fitScale=1,ox=0,oy=0,width=0,height=0,drag=null;
@@ -42,29 +44,17 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
       ctx.fillStyle=active?'#294a67e6':'#252f3be6';ctx.fill();
       ctx.strokeStyle=m.id===selected?'#e3ecf5':active?'#70bdff':'#81909e';
       ctx.lineWidth=m.id===selected?1.8:1;ctx.stroke();
-      const xs=m.points.map(p=>p[0]),ys=m.points.map(p=>p[1]);
-      const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
-      const x=(left+right)/2,y=(top+bottom)/2;
-      if((right-left)*scale>45&&(bottom-top)*scale>25) {
-        // Place labels on a real part of the shape rather than in a cutout.
-        let center=null;
-        for(const dy of [0,-0.15,0.15,-0.3,0.3]) {
-          const yy=y+dy*(bottom-top),cuts=[];
-          for(let i=0,j=m.points.length-1;i<m.points.length;j=i++) {
-            const a=m.points[j],b=m.points[i];
-            if((a[1]>yy)!==(b[1]>yy))cuts.push(a[0]+(b[0]-a[0])*(yy-a[1])/(b[1]-a[1]));
-          }
-          cuts.sort((a,b)=>a-b);
-          for(let i=0;i+1<cuts.length;i+=2) {
-            const span=cuts[i+1]-cuts[i];
-            if(!center||span>center.span)center={point:[(cuts[i]+cuts[i+1])/2,yy],span};
-          }
-        }
-        if(center&&center.span*scale>36) {
-          const [sx,sy]=screen(center.point);
-          ctx.font='11px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
-          ctx.fillStyle='#e1e8f0';ctx.fillText(m.id,sx,sy,Math.max(1,center.span*scale-8));
-        }
+      const record=getStore().get(m.id);
+      const center=WorldLayout.project([m.slot.u*layout.pitch+layout.blockSize/2,m.slot.v*layout.pitch+layout.blockSize/2]);
+      const [sx,sy]=screen(center),halfWidth=layout.blockSize*scale;
+      if(halfWidth>20) {
+        const named=Boolean(record?.name&&record.name!==m.id),y=sy+Math.min(halfWidth*0.23,halfWidth/2-7);
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.font='11px system-ui';ctx.fillStyle='#e1e8f0';
+        ctx.strokeStyle='#16181c';ctx.lineWidth=3;
+        const draw=(label,yy)=>{ctx.strokeText?.(label,sx,yy,Math.max(1,halfWidth-6));ctx.fillText(label,sx,yy,Math.max(1,halfWidth-6));};
+        if(named){draw(record.name,y-6);ctx.font='10px system-ui';ctx.fillStyle='#afc1d0';draw(m.id,y+7);}
+        else draw(m.id,y);
       }
     }
     for(const link of layout.links)for(const e of [link.a,link.b]) {
@@ -100,11 +90,15 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
       }
     }
   }
-  function fit() {
-    if(!layout?.bounds||!width||!height){render();return;}
+  function updateFitScale() {
+    if(!layout?.bounds||!width||!height)return false;
     const b=layout.bounds,margin=Math.min(30,width/5,height/5);
     fitScale=Math.min((width-2*margin)/Math.max(1,b.right-b.left),(height-2*margin)/Math.max(1,b.bottom-b.top));
-    scale=fitScale;
+    return true;
+  }
+  function fit() {
+    if(!updateFitScale()){render();return;}
+    const b=layout.bounds;scale=fitScale;
     ox=width/2-(b.left+b.right)/2*scale;oy=height/2-(b.top+b.bottom)/2*scale;
     render();
   }
@@ -114,13 +108,29 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
     if(!w||!h)return;
     const ratio=window.devicePixelRatio||1;
     if(w===width&&h===height&&canvas.width===Math.round(w*ratio)&&canvas.height===Math.round(h*ratio))return;
+    // Keep the same world center and scale when editor toolbars open/close.
+    ox+=(w-width)/2;oy+=(h-height)/2;
     width=w;height=h;canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
-    ctx.setTransform(ratio,0,0,ratio,0,0);fit();
+    ctx.setTransform(ratio,0,0,ratio,0,0);updateFitScale();render();
   }
   function choose(id) {
     selected=layout?.maps.some(m=>m.id===id)?id:null;
-    select.value=selected||'';render();
+    select.value=selected||'';
+    const m=getStore().get(selected);
+    details.hidden=!m;mapIdLabel.textContent=m?'ID: '+m.id:'';
+    nameInput.value=m?.name||'';nameInput.placeholder=m?.id||'Nama map';
+    renameButton.disabled=!m||Boolean(source);nameInput.disabled=renameButton.disabled;
+    render();
   }
+  function renameSelected() {
+    if(!selected||source)return;
+    try {
+      getStore().rename(selected,nameInput.value);
+      message='Nama map disimpan.';graphChanged();refresh(true,true);
+    } catch(error){message=error.message;updateDraft();}
+  }
+  renameButton.onclick=renameSelected;
+  nameInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameSelected();}});
   const record=id=>getStore().allLinks().find(l=>l.id===id)||null;
   const available=(selection,w=portalWidth)=>GraphPortal.available(getStore(),selection,w,editingId);
   const maximum=selection=>GraphPortal.maxWidth(getStore(),selection,editingId);
@@ -139,6 +149,7 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
     }
     const link=record(selectedLink);
     actions.hidden=!source;linkActions.hidden=!link||Boolean(source);
+    renameButton.disabled=!selected||Boolean(source);nameInput.disabled=renameButton.disabled;
     linkSelect.disabled=!layout?.links.length||Boolean(source);
     linkSelect.value=selectedLink||'';
     deleteButton.textContent=deletePending?'Konfirmasi hapus':'Hapus';
@@ -148,9 +159,9 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
     widthInput.max=String(source?Math.max(1,maximum(source),keepSource?WorldMaps.length(keepSource.segment):1):Polygon.maxSize);
     hint.textContent=message||(source?(
       editingId?'Edit '+editingId+' · klik ruas asal/tujuan atau map lain. Perubahan lebar berlaku pada kedua ujung.':
-      targetEnd?'Tujuan '+targetEnd.mapId+' · klik ruas lain untuk mengatur titik keluar, lalu Sambungkan.':
-      'Asal '+source.mapId+' · atur lebar dan klik map atau ruas tujuan.'):
-      link?(deletePending?'Hapus kedua ujung '+link.id+'?':link.id+' · '+link.a.mapId+' ↔ '+link.b.mapId):
+      targetEnd?'Tujuan '+mapLabel(targetEnd.mapId)+' · klik ruas lain untuk mengatur titik keluar, lalu Sambungkan.':
+      'Asal '+mapLabel(source.mapId)+' · atur lebar dan klik map atau ruas tujuan.'):
+      link?(deletePending?'Hapus kedua ujung '+link.id+'?':link.id+' · '+mapLabel(link.a.mapId)+' ↔ '+mapLabel(link.b.mapId)):
       'Klik ruas kontur untuk membuat portal, atau klik sambungan untuk mengeditnya.');
     render();
   }
@@ -233,7 +244,7 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
   widthInput.oninput=changeWidth;
   widthInput.onchange=()=>{changeWidth();widthInput.value=String(portalWidth);};
   linkSelect.onchange=()=>selectLink(linkSelect.value);
-  function refresh(force=false,keepView=false) {
+  function refresh(force=false,keepView=true) {
     if(!dialog.open)return;
     const store=getStore(),maps=store.all(),links=store.allLinks(),active=getActiveId();
     const slots=store.graphSlots();
@@ -251,26 +262,26 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
     const old=selected;
     select.replaceChildren();
     for(const m of layout.maps) {
-      const option=document.createElement('option');option.value=m.id;option.textContent=m.id+(m.id===active?' · Aktif':'');select.append(option);
+      const option=document.createElement('option');option.value=m.id;option.textContent=(mapLabel(m.id)===m.id?m.id:mapLabel(m.id)+' · '+m.id)+(m.id===active?' · Aktif':'');select.append(option);
     }
     select.disabled=!maps.length;
     linkSelect.replaceChildren();
     const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Pilih portal';linkSelect.append(placeholder);
     for(const l of links) {
-      const option=document.createElement('option');option.value=l.id;option.textContent=l.id+' · '+l.a.mapId+' ↔ '+l.b.mapId;linkSelect.append(option);
+      const option=document.createElement('option');option.value=l.id;option.textContent=l.id+' · '+mapLabel(l.a.mapId)+' ↔ '+mapLabel(l.b.mapId);linkSelect.append(option);
     }
     if(!record(selectedLink))selectedLink=null;
     choose(maps.some(m=>m.id===old)?old:active||layout.maps[0]?.id);
-    resize();if(!keepView)fit();updateDraft();
+    resize();if(!keepView)fit();else updateFitScale();updateDraft();
   }
   function show() {
     stopPlayer();
     if(!dialog.open)dialog.showModal();
-    cancelDraft();refresh(true);
+    cancelDraft();refresh(true,false);
   }
   function zoom(factor,x=width/2,y=height/2) {
     if(!layout?.bounds)return;
-    const next=Math.max(fitScale*0.25,Math.min(Math.max(fitScale*20,32),scale*factor)),ratio=next/scale;
+    const next=Math.max(Math.min(fitScale*0.25,scale),Math.min(Math.max(fitScale*20,32,scale),scale*factor)),ratio=next/scale;
     ox=x-(x-ox)*ratio;oy=y-(y-oy)*ratio;scale=next;render();
   }
   const point=e=>{const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};

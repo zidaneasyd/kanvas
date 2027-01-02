@@ -11,7 +11,7 @@ const WorldProject = (() => {
   function migrate(old) {
     const state=old.state||{};
     const records=Array.isArray(old.maps)?old.maps:[];
-    const maps=records.map(m=>({id:m.id,polygon:m.contour||m.polygon,savedAt:m.savedAt}));
+    const maps=records.map(m=>({id:m.id,name:m.name,polygon:m.contour||m.polygon,savedAt:m.savedAt}));
     const active=state.contour||state.polygon||null;
     let activeMapId=state.mapId||null;
     if(active && !maps.some(m=>m.id===activeMapId)) {
@@ -46,8 +46,14 @@ const WorldProject = (() => {
       throw new Error('Versi projek tidak didukung.');
     const world=WorldMaps.createStore();
     world.replace({maps:p.maps,links:p.links,graphSlots:p.graphSlots});
-    const s=p.state;
+    const s={...p.state};
+    if(s.mapId==='')s.mapId=null;
     if(s.polygon!==null&&!WorldMaps.validContour(s.polygon)) throw new Error('Kontur aktif tidak valid.');
+    // Old JSON may have a saved map without an identifier. Only infer the
+    // active ID when that exact original record lacked one.
+    if(s.mapId==null&&s.polygon&&p.maps.some(m=>(m.id==null||m.id==='')&&WorldMaps.signature(m.polygon)===WorldMaps.signature(s.polygon))) {
+      s.mapId=world.find(s.polygon)?.id||null;
+    }
     if(s.mapId!=null&&(!world.get(s.mapId)||!s.polygon||
         WorldMaps.signature(world.get(s.mapId).polygon)!==WorldMaps.signature(s.polygon))) throw new Error('Peta aktif tidak cocok.');
     const view=s.camera;

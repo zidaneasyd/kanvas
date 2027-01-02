@@ -195,7 +195,7 @@
       cooldown=now+portalCooldown;
       player.resumeMotion(now);
       finishPortalFade();
-      if(loaded)notify(id+' dimuat melalui portal.');
+      if(loaded)notify((world.get(id)?.name||id)+' dimuat melalui portal.');
     }
     if(reduced)complete();
     else {
@@ -244,7 +244,7 @@
       const record=world.capture(polygon);
       activeMapId=record.id;
       syncPortals();session?.save();
-      if(!silent)notify(record.id+' disimpan.');
+      if(!silent)notify((record.name||record.id)+' disimpan.');
       return record;
     } catch(error){notify(error.message);return null;}
   }
@@ -307,7 +307,7 @@
 
   worldUI=createWorldUI({
     getStore:()=>world,getActiveId:()=>activeMapId,hasMap:()=>Boolean(polygon),
-    capture:()=>capture(),recall:id=>{if(loadMap(id))notify(id+' dimuat.');},remove:removeMap,
+    capture:()=>capture(),recall:id=>{if(loadMap(id))notify((world.get(id)?.name||id)+' dimuat.');},remove:removeMap,
     exportProject,importProject,stopPlayer:player.stop,notify,portalChanged:()=>{syncPortals();session?.save();},graphChanged:()=>session?.save()
   });
   portalEditor=createPortalEditor({canvas,camera,renderer,

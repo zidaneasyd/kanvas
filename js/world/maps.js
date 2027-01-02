@@ -105,14 +105,30 @@ const WorldMaps = (() => {
       return maps.find(m=>signature(m.polygon)===sig)||null;
     }
     const allLinks=()=>links.slice();
+    function uniqueId(points,reserved=new Set()) {
+      const base=idOf(points);let id=base,n=1;
+      while(get(id)||reserved.has(id))id=base+'-'+n++;
+      return id;
+    }
+    function validName(value) {
+      if(value===undefined||value===null)return '';
+      if(typeof value!=='string'||/[\u0000-\u001f\u007f]/.test(value)||value.trim().length>80)
+        throw new Error('Nama peta harus berupa teks maksimal 80 karakter.');
+      return value.trim();
+    }
+    function rename(id,value) {
+      const index=maps.findIndex(m=>m.id===id);
+      if(index<0)throw new Error('Peta tidak ditemukan.');
+      const name=validName(value),record={...maps[index]};
+      if(name)record.name=name;else delete record.name;
+      maps[index]=record;return record;
+    }
     function capture(points) {
       if(!validContour(points)) throw new Error('Kontur peta tidak valid.');
       const existing=find(points);
       if(existing) return existing;
       if(maps.length>=MAX_MAPS) throw new Error('Batas 200 peta tersimpan tercapai.');
-      const base=idOf(points);
-      let id=base,n=1;
-      while(get(id)) id=base+'-'+n++;
+      const id=uniqueId(points);
       const record={id,polygon:copy(points),savedAt:Date.now(),area:Polygon.area(points)};
       maps.unshift(record);
       return record;
@@ -182,14 +198,21 @@ const WorldMaps = (() => {
       const previous={maps,links,graphSlots};
       try {
         maps=[]; links=[];graphSlots=[];
-        const shapes=new Set();
+        const shapes=new Set(),reserved=new Set();
+        const missing=id=>id===undefined||id===null||id==='';
+        for(const m of data.maps) {
+          if(!m||!validContour(m.polygon))throw new Error('Peta tidak valid.');
+          if(!missing(m.id)) {
+            if(typeof m.id!=='string'||m.id.length>100||reserved.has(m.id))throw new Error('Peta tidak valid atau ID ganda.');
+            reserved.add(m.id);
+          }
+        }
         for (const m of data.maps) {
-          if(typeof m?.id!=='string'||!m.id||m.id.length>100||get(m.id)||!validContour(m.polygon))
-            throw new Error('Peta tidak valid atau ID ganda.');
           const sig=signature(m.polygon);
           if(shapes.has(sig)) throw new Error('Kontur peta tersimpan ganda.');
           shapes.add(sig);
-          maps.push({id:m.id,polygon:copy(m.polygon),savedAt:Number.isFinite(m.savedAt)?m.savedAt:Date.now(),area:Polygon.area(m.polygon)});
+          const id=missing(m.id)?uniqueId(m.polygon,reserved):m.id,name=validName(m.name);
+          maps.push({id,polygon:copy(m.polygon),savedAt:Number.isFinite(m.savedAt)?m.savedAt:Date.now(),area:Polygon.area(m.polygon),...(name?{name}:{})});
         }
         for (const l of data.links) {
           if(!l||typeof l.id!=='string') throw new Error('Portal tidak valid.');
@@ -198,7 +221,7 @@ const WorldMaps = (() => {
         setGraphSlots(data.graphSlots===undefined?[]:data.graphSlots);
       } catch(error) { maps=previous.maps;links=previous.links;graphSlots=previous.graphSlots;throw error; }
     }
-    return {all,get,find,capture,portals,link,updateLink,unlink,remove,snapshot,replace,allLinks,graphSlots:()=>copy(graphSlots),setGraphSlots,moveGraphSlot};
+    return {all,get,find,capture,rename,portals,link,updateLink,unlink,remove,snapshot,replace,allLinks,graphSlots:()=>copy(graphSlots),setGraphSlots,moveGraphSlot};
   }
   return {createStore,validContour,signature,idOf,edges,project,segmentAt,validSegment,overlap,inward,length};
 })();

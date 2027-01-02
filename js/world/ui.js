@@ -6,7 +6,7 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
   const graph=createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphChanged});
   const heading=byId('mapDialogTitle'), mapsButton=byId('mapsBtn'), count=byId('mapsCount');
   const shortcuts=byId('shortcutDialog'), actions=byId('mapActions'), errorLine=byId('mapError');
-  let destination=null;
+  let destination=null,renameId=null;
   function thumb(points) {
     const canvas=document.createElement('canvas');
     canvas.width=96;canvas.height=60;
@@ -36,9 +36,9 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
     const el=button('',()=>select(map.id));el.className='map-card';
     const details=document.createElement('span');
     const title=document.createElement('strong');
-    title.textContent=map.id;
+    title.textContent=map.name||map.id;
     const info=document.createElement('small');
-    info.textContent=map.area+' petak · '+getStore().portals(map.id).length+' portal'+
+    info.textContent=(map.name?map.id+' · ':'')+map.area+' petak · '+getStore().portals(map.id).length+' portal'+
       (map.id===getActiveId()?' · Aktif':'');
     details.append(title,info);el.append(thumb(map.polygon),details);
     return el;
@@ -60,9 +60,22 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
     for(const map of visible) {
       const row=document.createElement('div');row.className='map-row';row.append(mapCard(map));
       if(!choosing) {
-        const del=button('×',()=>{remove(map.id);render();});
+        const rename=button('Rename',()=>{renameId=renameId===map.id?null:map.id;render();});
+        rename.className='map-rename';rename.title='Ubah nama '+map.id;row.append(rename);
+        const del=button('×',()=>{if(renameId===map.id)renameId=null;remove(map.id);render();});
         del.className='map-delete';del.title='Hapus '+map.id;del.setAttribute('aria-label',del.title);
         row.append(del);
+        if(renameId===map.id) {
+          const editor=document.createElement('div');editor.className='map-name-editor';
+          const field=document.createElement('input');field.type='text';field.maxLength=80;field.value=map.name||'';field.placeholder=map.id;
+          field.setAttribute('aria-label','Nama '+map.id);
+          const save=()=>{
+            try{store.rename(map.id,field.value);renameId=null;graphChanged();refresh();}
+            catch(error){errorLine.textContent=error.message;errorLine.hidden=false;}
+          };
+          field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save();}});
+          editor.append(field,button('Simpan',save),button('Batal',()=>{renameId=null;render();}));row.append(editor);
+        }
       }
       list.append(row);
     }
@@ -76,16 +89,16 @@ function createWorldUI({getStore,getActiveId,hasMap,capture,recall,remove,export
     graph.refresh();
   }
   function show(next='list') {
-    const pending=destination;destination=null;pending?.cancel();stopPlayer();
+    const pending=destination;destination=null;renameId=null;pending?.cancel();stopPlayer();
     if(next==='graph'){if(dialog.open)dialog.close();graph.show();return;}
     render();if(!dialog.open)dialog.showModal();
   }
   function choose(exclude,select,cancel) {
-    destination={exclude,select,cancel};stopPlayer();render();
+    destination={exclude,select,cancel};renameId=null;stopPlayer();render();
     if(!dialog.open)dialog.showModal();
   }
   dialog.addEventListener('close',()=>{
-    const pending=destination;destination=null;
+    const pending=destination;destination=null;renameId=null;
     pending?.cancel();
   });
   dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});

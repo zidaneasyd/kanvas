@@ -85,13 +85,24 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 .world-dialog-content header button { font-size:22px }
 .world-action-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px }
 .world-action-row button[aria-pressed=true] { color:#70bdff }
-.map-row { display:flex; border-top:1px solid #343434; align-items:center; padding:6px 0; gap:4px }
+.map-row { display:flex; flex-wrap:wrap; border-top:1px solid #343434; align-items:center; padding:6px 0; gap:4px }
 .map-card { display:flex; flex:1; width:auto; height:auto; min-width:0; gap:10px; justify-content:flex-start; text-align:left; padding:4px; border-radius:5px }
 .map-card:hover { background:#2e2e32 }
 .map-card strong,.map-card small { display:block; overflow-wrap:anywhere }
 .map-card small { color:#9fa4ab; font-size:11px }
 .map-thumb { flex:0 0 96px; width:96px; height:60px; background:#141414; border-radius:3px }
 .map-delete { font-size:20px; flex:0 0 32px }
+.map-rename { width:auto; padding:0 8px; color:#99d1ff; font-size:12px }
+.map-name-editor { flex:1 0 100%; display:flex; align-items:center; gap:6px }
+.map-name-editor input,#graphName { box-sizing:border-box; min-width:0; padding:5px 7px; border:1px solid #59616d; border-radius:4px; background:#252a31; color:#e0e6ef; font:12px system-ui }
+.map-name-editor input { flex:1 }
+.map-name-editor button { width:auto; height:26px; padding:0 9px; border-radius:4px; background:#2a3544 }
+.graph-map-details { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:6px 14px; border-bottom:1px solid #7d899b22; font-size:12px }
+.graph-map-details[hidden] { display:none }
+#graphMapId { color:#aeb9c7; overflow-wrap:anywhere }
+#graphName { width:min(210px,45vw) }
+#graphRename { width:auto; height:26px; padding:0 9px; border-radius:4px; background:#2a3544 }
+#graphRename:not(:disabled) { color:#99d1ff }
 #graphDialog { width:95vw; height:95vh; height:95dvh; max-width:95vw; max-height:95dvh; box-sizing:border-box; padding:0; border:1px solid #4448; border-radius:8px; background:#16181cde; color:#ddd; overflow:hidden; font:13px/1.4 system-ui }
 #graphDialog::backdrop { background:#0005 }
 .graph-content { display:flex; flex-direction:column; width:100%; height:100%; min-height:0 }

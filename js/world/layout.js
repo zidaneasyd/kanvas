@@ -54,6 +54,32 @@ const WorldLayout = (() => {
     for(let i=0;i+1<cuts.length;i+=2)total+=Math.max(0,Math.min(hi,cuts[i+1])-Math.max(lo,cuts[i]));
     return total;
   }
+  function arbitraryInteriorLength(a,b,m) {
+    const r=m.box;
+    if(Math.max(a[0],b[0])<=r.left||Math.min(a[0],b[0])>=r.right||
+       Math.max(a[1],b[1])<=r.top||Math.min(a[1],b[1])>=r.bottom)return 0;
+    const d=sub(b,a),ts=[0,1],den=dot(d,d);
+    if(!den)return 0;
+    // Split the line wherever it crosses the orthogonal polygon contour.
+    for(let i=0,j=m.points.length-1;i<m.points.length;j=i++) {
+      const p=m.points[j],q=m.points[i],e=sub(q,p),w=sub(p,a),det=cross(d,e);
+      if(Math.abs(det)<1e-10)continue;
+      const t=cross(w,e)/det,k=cross(w,d)/det;
+      if(t>0&&t<1&&k>=-1e-9&&k<=1+1e-9)ts.push(t);
+    }
+    ts.sort((x,y)=>x-y);let total=0;
+    for(let i=1;i<ts.length;i++) {
+      const t=(ts[i-1]+ts[i])/2,p=add(a,mul(d,t));
+      if(contains(m.points,...p))total+=ts[i]-ts[i-1];
+    }
+    return total*Math.hypot(...project(d));
+  }
+  function sharedLength(a,b,c,d) {
+    const ab=sub(b,a),cd=sub(d,c),len=dot(ab,ab);
+    if(!len||Math.abs(cross(ab,cd))>1e-8||Math.abs(cross(ab,sub(c,a)))>1e-8)return 0;
+    const x=dot(sub(c,a),ab)/len,y=dot(sub(d,a),ab)/len;
+    return Math.max(0,Math.min(1,Math.max(x,y))-Math.max(0,Math.min(x,y)))*Math.hypot(...project(ab));
+  }
   function simplify(points) {
     const out=[];
     for(const p of points) {
@@ -75,7 +101,7 @@ const WorldLayout = (() => {
       const p=simplify(points),key=JSON.stringify(p);
       if(p.length>=2&&!seen.has(key)){seen.add(key);candidates.push(p);}
     };
-    push([a,[bx,ay],b]);push([a,[ax,by],b]);
+    push([a,b]);push([a,[bx,ay],b]);push([a,[ax,by],b]);
     const lanes=(axis,middle,min,max)=>{
       const values=near.flatMap(m=>axis===0?[m.box.left-margin,m.box.right+margin]:[m.box.top-margin,m.box.bottom+margin]).concat(gutters);
       return [...new Set([middle,min-margin,max+margin,...values.sort((x,y)=>Math.abs(x-middle)-Math.abs(y-middle)).slice(0,12)])];
@@ -92,19 +118,18 @@ const WorldLayout = (() => {
     candidate: for(const p of candidates) {
       let score=(p.length-2)*3;
       for(let i=1;i<p.length;i++) {
-        const c=p[i-1],d=p[i];score+=manhattan(c,d);
+        const c=p[i-1],d=p[i];score+=Math.hypot(...project(sub(c,d)));
         if(score>=bestScore)continue candidate;
         for(const m of obstacles) {
-          const overlap=interiorLength(c,d,m);
+          const overlap=c[0]===d[0]||c[1]===d[1]?interiorLength(c,d,m):arbitraryInteriorLength(c,d,m);
           if(overlap>1e-8)score+=1000+overlap*100;
           if(score>=bestScore)continue candidate;
         }
         for(const wire of previous)for(let j=1;j<wire.length;j++) {
           const x=wire[j-1],y=wire[j];
           if(crosses(c,d,x,y))score+=40;
-          else if((c[0]===d[0]&&x[0]===y[0]&&c[0]===x[0])||(c[1]===d[1]&&x[1]===y[1]&&c[1]===x[1])) {
-            const axis=c[0]===d[0]?1:0;
-            const shared=Math.min(Math.max(c[axis],d[axis]),Math.max(x[axis],y[axis]))-Math.max(Math.min(c[axis],d[axis]),Math.min(x[axis],y[axis]));
+          else {
+            const shared=sharedLength(c,d,x,y);
             if(shared>1e-8)score+=25+shared;
           }
           if(score>=bestScore)continue candidate;
@@ -115,8 +140,8 @@ const WorldLayout = (() => {
     return best||simplify([a,[bx,ay],b]);
   }
 
-  // Public graph API uses projected points; route on U/V instead, then
-  // project both endpoints and every bend to the same 2:1 isometric grid.
+  // Prefer a free-angle midpoint-to-midpoint line; when blocked, route
+  // around contours with bends along the two U/V isometric axes.
   function route(a,b,obstacles,previous=[]) {
     const grid=obstacles.map(m=>{
       const points=m.points.map(unproject);
