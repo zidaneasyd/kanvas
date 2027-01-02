@@ -101,6 +101,95 @@ class GitPullTests(unittest.TestCase):
             server.pull_current_branch()
 
 
+    def test_restart_only_when_server_changes_and_syntax_is_valid(self):
+        self.advance_remote()
+        self.assertFalse(server.pull_current_branch()["restart"])
+        self.commit(self.seed, "server.py", "print('new server')")
+        git(self.seed, "push")
+        changed = server.pull_current_branch()
+        self.assertTrue(changed["updated"])
+        self.assertTrue(changed["restart"])
+        self.assertFalse(server.pull_current_branch()["restart"])
+        self.commit(self.seed, "server.py", "def invalid(")
+        git(self.seed, "push")
+        invalid = server.pull_current_branch()
+        self.assertTrue(invalid["updated"])
+        self.assertFalse(invalid["restart"])
+        self.assertTrue(invalid["restartBlocked"])
+
+    def test_actual_pull_restarts_server_on_same_port_and_reloads_updated_code(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "server.py").read_text(encoding="utf-8")
+        (self.seed / "server.py").write_text(source, encoding="utf-8")
+        git(self.seed, "add", "server.py")
+        git(self.seed, "commit", "-m", "install server")
+        git(self.seed, "push")
+        git(self.clone, "pull", "--ff-only")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        origin = f"http://127.0.0.1:{port}"
+
+        def get_html():
+            with urlopen(origin + "/", timeout=0.5) as response:
+                return response.read().decode()
+
+        def token_for(html):
+            return re.search(r'data-pull-token="([^"]+)"', html).group(1)
+
+        def wait_html(different_from=None):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                try:
+                    html = get_html()
+                    if token_for(html) != different_from:
+                        return html
+                except (OSError, AttributeError):
+                    pass
+                time.sleep(0.08)
+            self.fail("server tidak siap pada port yang sama")
+
+        def post(path, token):
+            req = Request(origin + path, method="POST",
+                          headers={"Origin": origin, "X-Kanvas-Pull-Token": token})
+            with urlopen(req, timeout=8) as response:
+                return json.loads(response.read())
+
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(os.environ, TEMP=temp, TMP=temp, TMPDIR=temp)
+            process = subprocess.Popen(
+                [sys.executable, "-B", str(self.clone / "server.py"), str(port), "--no-browser", "--background"],
+                cwd=self.clone, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                initial = token_for(wait_html())
+                self.advance_remote()
+                ordinary = post("/__git_pull", initial)
+                self.assertTrue(ordinary["updated"])
+                self.assertFalse(ordinary["restart"])
+                self.assertEqual(token_for(get_html()), initial)
+                new_source = source.replace('data-pull-token="{PULL_TOKEN}">', 'data-pull-token="{PULL_TOKEN}" data-backend-v2="yes">', 1)
+                self.assertNotEqual(new_source, source)
+                (self.seed / "server.py").write_text(new_source, encoding="utf-8")
+                git(self.seed, "add", "server.py")
+                git(self.seed, "commit", "-m", "update server")
+                git(self.seed, "push")
+                result = post("/__git_pull", initial)
+                self.assertTrue(result["restart"])
+                html = wait_html(different_from=initial)
+                self.assertIn('data-backend-v2="yes"', html)
+                self.assertEqual(git(self.clone, "rev-parse", "HEAD"), git(self.seed, "rev-parse", "HEAD"))
+                self.assertTrue(post("/__server_stop", token_for(html))["ok"])
+                self.assertEqual(process.wait(timeout=5), 0)
+            finally:
+                try:
+                    post("/__server_stop", token_for(get_html()))
+                except (OSError, AttributeError):
+                    pass
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=5)
+
+
 class EndpointTests(unittest.TestCase):
     def setUp(self):
         self.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)

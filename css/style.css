@@ -115,10 +115,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
   padding: 6px 9px; border-radius: 4px; background: #222; color: #ddd;
   font: 12px/1.4 system-ui; z-index: 3; pointer-events: none; }
 #gitPullStatus[hidden] { display: none }
-/* Overlay minimap: ikon vertikal di kiri dengan perataan tengah, tanpa panel/border. */
+/* Overlay minimap: ikon vertikal di kiri dengan perataan bawah, tanpa panel/border. */
 #minimapPanel { position: fixed; right: calc(12px + env(safe-area-inset-right));
   bottom: calc(8px + env(safe-area-inset-bottom));
-  display: flex; flex-direction: row; align-items: center; gap: 3px;
+  display: flex; flex-direction: row; align-items: flex-end; gap: 3px;
   z-index: 1; pointer-events: none; }
 #minimapPanel[hidden], #minimap[hidden] { display: none }
 #minimapTools { display: flex; flex: none; flex-direction: column; align-items: center;

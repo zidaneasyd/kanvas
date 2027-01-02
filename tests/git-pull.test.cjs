@@ -9,7 +9,7 @@ const {join} = require('node:path');
 const script = fs.readFileSync(join(__dirname, '../server.py'), 'utf8')
   .match(/RELOAD = """\n<script>([\s\S]*?)<\/script>/)[1];
 
-function setup({result, statusCode=200, unavailable=false, token='local-token',confirmed=true}={}) {
+function setup({result, statusCode=200, unavailable=false, token='local-token',confirmed=true,versions=[]}={}) {
   let click, stopClick, reloads=0, nextTimer=0, confirmations=0;
   const calls=[],timers=new Map();
   const button={hidden:true,disabled:false,addEventListener(type,fn){assert.equal(type,'click');click=fn;},
@@ -26,7 +26,11 @@ function setup({result, statusCode=200, unavailable=false, token='local-token',c
     clearTimeout(id){timers.delete(id);},
     fetch:async(url,options)=>{
       calls.push({url,options});
-      if(url==='/__version')return {ok:true,text:async()=>'initial'};
+      if(url==='/__version'){
+        const value=versions.length?versions.shift():'initial';
+        if(value==='offline')throw new Error('Server offline');
+        return {ok:value!=='busy',text:async()=>value};
+      }
       if(unavailable)throw new Error('Server tidak tersedia');
       return {ok:statusCode===200,json:async()=>result};
     }
@@ -125,4 +129,35 @@ test('stop ditolak saat pull berjalan atau server tidak dapat dihentikan',async(
   assert.equal(b.button.disabled,false);
   assert.equal(b.stopButton.disabled,false);
   assert.match(b.status.textContent,/Pull sedang berjalan/);
+});
+
+test('perubahan server menunggu instance baru sebelum reload, tidak membuka tab baru',async()=>{
+  const a=setup({result:{ok:true,updated:true,restart:true,message:'Server sedang restart…'},
+    versions:['busy','offline','initial','new-instance']});
+  await a.click();
+  assert.equal(a.reloads(),0);
+  assert.equal(a.button.disabled,true);assert.equal(a.stopButton.disabled,true);
+  for(let i=0;i<3;i++){await a.fire(500);assert.equal(a.reloads(),0);}
+  await a.fire(500);
+  assert.equal(a.reloads(),1);
+  assert.equal(a.calls.filter(c=>c.url==='/__git_pull').length,1);
+});
+
+test('sintaks server tidak valid mempertahankan halaman dan menghentikan auto-reload',async()=>{
+  const a=setup({result:{ok:true,updated:true,restartBlocked:true,message:'Server lama tetap berjalan.'}});
+  await a.click();
+  assert.equal(a.reloads(),0);
+  assert.equal(a.button.disabled,false);
+  assert.match(a.status.textContent,/Server lama/);
+  await a.fire(700);
+  assert.equal(a.calls.length,1);
+});
+
+test('restart yang terlalu lama memberi pesan pemulihan tanpa reload halaman offline',async()=>{
+  const a=setup({result:{ok:true,updated:true,restart:true,message:'Restart…'},versions:Array(61).fill('offline')});
+  await a.click();
+  for(let i=0;i<61;i++)await a.fire(500);
+  assert.equal(a.reloads(),0);
+  assert.equal(a.button.disabled,false);
+  assert.match(a.status.textContent,/Server belum kembali/);
 });

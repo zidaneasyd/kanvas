@@ -6,17 +6,17 @@ Grid isometrik interaktif dengan generator poligon dan kontrol karakter. Branch 
 
 Buka `index.html` langsung dari folder proyek. Simpan folder `css` dan `js` di sampingnya. Tidak ada dependensi yang perlu dipasang untuk menjalankan halaman.
 
-Untuk memuat ulang otomatis saat kode berubah, klik ganda `Mulai.pyw` pada Windows (Python 3.9+ dengan asosiasi file Python Windows) untuk membuka Kanvas **tanpa jendela CMD**. Server lokal tetap berjalan di 127.0.0.1:8000. Log mode tanpa konsol disimpan di folder temporer sistem (`kanvas-server-*.log`), bukan di repository. Jika `.pyw` belum diasosiasikan dengan Python, buka menggunakan `pythonw.exe` atau gunakan `Mulai.bat` sebagai cadangan. Di sistem lain, jalankan `python3 server.py`.
+Untuk memuat ulang otomatis saat kode berubah, klik ganda `Mulai.pyw` pada Windows (Python 3.9+ dengan asosiasi file Python Windows) untuk membuka Kanvas **tanpa jendela CMD**. Server lokal tetap berjalan di 127.0.0.1:8000. Log mode tanpa konsol disimpan di folder temporer sistem (`kanvas-server-*.log`), bukan di repository. Jika `.pyw` belum diasosiasikan dengan Python, buka menggunakan `pythonw.exe`. Untuk menjalankan secara manual dari terminal, gunakan `python server.py` (Windows) atau `python3 server.py` (sistem lain).
 
 Untuk menghentikan server, klik ikon power di toolbar kanan atas, lalu konfirmasi. Server berhenti secara normal tanpa menutup halaman Kanvas; pull dan auto-reload berhenti. Stop tidak dijalankan ketika pull masih berlangsung. Membuka kembali server dilakukan melalui launcher, bukan halaman yang sudah offline.
 
 ### Git pull dari Kanvas
 
-Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.pyw`, `Mulai.bat` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
+Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.pyw` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
 
 Pull ditolak jika ada perubahan staged/unstaged atau file untracked yang tidak diabaikan Git, HEAD detached, upstream belum diatur, atau branch divergen. Git harus tersedia di PATH dan autentikasi remote sudah siap (tanpa prompt interaktif dari server). Tidak ada push, checkout, reset, stash, force pull, atau pilihan perintah lain melalui UI. Operasi itu tetap dilakukan lewat terminal. Endpoint pull hanya menerima request POST dari origin server lokal dengan token sesi server, dan hanya satu pull dapat berjalan sekaligus.
 
-Jika pembaruan mengubah `server.py`, hentikan server lalu jalankan kembali launcher agar perubahan backend aktif. Ikon tidak tersedia ketika membuka HTML langsung tanpa server.
+Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter yang sama, menutup listener lama, menjalankan proses baru pada port yang sama tanpa membuka tab tambahan, dan halaman menunggu server baru sebelum reload. Di Windows proses pengganti berjalan tanpa CMD. Jika file hilang/tidak valid, proses lama dipertahankan dan UI menampilkan peringatan. Jika proses baru gagal aktif, halaman memberi pesan setelah menunggu sekitar 30 detik; gunakan log atau launcher untuk pemulihan. Fitur restart otomatis mulai berlaku setelah server menjalankan versi backend yang sudah mendukungnya. Ikon tidak tersedia ketika membuka HTML langsung tanpa server.
 
 ## Karakter
 
@@ -125,7 +125,7 @@ Minimap tampil otomatis di kanan bawah setelah map dibuat atau dimuat, dengan ja
 
 Skala minimap mengikuti seluruh map, bukan zoom/pan kamera utama. Frame bergerak dan berubah ukuran sesuai pan, zoom, follow, reset dan resize. Jika viewport lebih besar dari area minimap, frame dipotong pada tepi minimap; jika kamera berada seluruhnya di luar area minimap, frame tidak terlihat. Minimap tetap aktif dalam mode potong. Kanvas minimap tidak menangkap input mouse/touch.
 
-Di sisi kiri minimap terdapat lima ikon kecil berjajar vertikal dan rata tengah tanpa border atau latar: frame layar, panah karakter, penanda portal, Camera Focus (C), dan Ghost (G). Tiga ikon pertama mengatur visibilitas layer minimap secara independen (default aktif), tanpa mengubah karakter, kamera atau portal di kanvas utama. Preferensi layer disimpan di projek JSON dan sesi.
+Di sisi kiri minimap terdapat lima ikon kecil berjajar vertikal dan rata bawah tanpa border atau latar: frame layar, panah karakter, penanda portal, Camera Focus (C), dan Ghost (G). Tiga ikon pertama mengatur visibilitas layer minimap secara independen (default aktif), tanpa mengubah karakter, kamera atau portal di kanvas utama. Preferensi layer disimpan di projek JSON dan sesi.
 
 Portal pada map aktif ditandai dengan garis 2 CSS px, enam strip biru-putih bergantian. Penanda mengikuti arah dan titik tengah ruas portal; panjang visual minimal 12 px membantu strip tetap terbaca pada map besar.
 

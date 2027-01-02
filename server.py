@@ -57,6 +57,8 @@ def pull_current_branch():
         before = git("rev-parse", "HEAD")
         if before.returncode:
             raise PullError("Commit aktif tidak dapat dibaca.")
+        server_path = ROOT / "server.py"
+        before_source = server_path.read_bytes() if server_path.is_file() else None
         result = git("pull", "--ff-only", "--no-rebase", "--no-autostash",
                      "--no-recurse-submodules", timeout=120)
         if result.returncode:
@@ -65,9 +67,24 @@ def pull_current_branch():
         if after.returncode:
             raise PullError("Pull selesai, tetapi commit terbaru tidak dapat diperiksa.")
         updated = before.stdout.strip() != after.stdout.strip()
-        return {"ok": True, "updated": updated, "branch": branch.stdout.strip(),
-                "message": "Pull berhasil. Memuat ulang Kanvas…" if updated else
-                           "Tidak ada commit baru yang diterapkan."}
+        outcome = {"ok": True, "updated": updated, "branch": branch.stdout.strip(),
+                   "restart": False,
+                   "message": "Pull berhasil. Memuat ulang Kanvas…" if updated else
+                              "Tidak ada commit baru yang diterapkan."}
+        if updated:
+            try:
+                after_source = server_path.read_bytes() if server_path.is_file() else None
+                if after_source != before_source:
+                    if after_source is None:
+                        raise SyntaxError("server.py tidak ditemukan")
+                    compile(after_source, str(server_path), "exec")
+                    outcome.update(restart=True, message="Pull berhasil. Server sedang restart…")
+            except (OSError, SyntaxError, ValueError):
+                # Git sudah berhasil: biarkan proses lama tetap hidup jika
+                # file pengganti hilang atau tidak dapat dikompilasi.
+                outcome.update(restartBlocked=True,
+                               message="Pull berhasil, tetapi server.py tidak valid. Server lama tetap berjalan. Perbaiki melalui terminal.")
+        return outcome
     except FileNotFoundError:
         raise PullError("Git tidak ditemukan. Pasang Git dan pastikan tersedia di PATH.") from None
     except subprocess.TimeoutExpired:
@@ -102,13 +119,32 @@ RELOAD = """
   const button = document.getElementById('gitPull');
   const stopButton = document.getElementById('serverStop');
   const status = document.getElementById('gitPullStatus');
-  let pulling = false, stopping = false, stopped = false, hideTimer;
+  let pulling = false, stopping = false, stopped = false, reloadPaused = false, hideTimer;
   function show(message, persistent = false) {
     if (!status) return;
     clearTimeout(hideTimer);
     status.textContent = message;
     status.hidden = false;
     if (!persistent) hideTimer = setTimeout(() => { status.hidden = true; }, 6500);
+  }
+  async function waitForRestart(attempt = 0) {
+    try {
+      const response = await fetch('/__version', {cache: 'no-store'});
+      if (response.ok && await response.text() !== initial) {
+        location.reload();
+        return;
+      }
+    } catch {}
+    if (attempt < 60) {
+      setTimeout(() => waitForRestart(attempt + 1), 500);
+      return;
+    }
+    show('Server belum kembali. Periksa log atau jalankan Mulai.pyw jika diperlukan.', true);
+    pulling = false;
+    reloadPaused = false;
+    button.disabled = false;
+    if (stopButton) stopButton.disabled = false;
+    button.setAttribute('aria-busy', 'false');
   }
   if (button && pullToken) {
     button.hidden = false;
@@ -126,8 +162,15 @@ RELOAD = """
         });
         const result = await response.json();
         if (!response.ok || !result.ok) throw new Error(result.message || 'Pull gagal.');
-        show(result.message);
-        if (result.updated) {
+        if (result.updated) reloadPaused = Boolean(result.restartBlocked);
+        show(result.message, Boolean(result.restart || result.restartBlocked));
+        if (result.restart) {
+          // Selama proses lama menghentikan listener, versi mengembalikan 503.
+          // Tunggu instance baru sebelum reload agar sesi tab tetap utuh.
+          setTimeout(waitForRestart, 500);
+          return;
+        }
+        if (result.updated && !result.restartBlocked) {
           // pagehide menyimpan sesi proyek sebelum reload, seperti auto-reload biasa.
           setTimeout(() => location.reload(), 500);
           return;
@@ -172,9 +215,9 @@ RELOAD = """
   async function check() {
     if (stopped) return;
     try {
-      if (!pulling && !stopping) {
+      if (!pulling && !stopping && !reloadPaused) {
         const response = await fetch('/__version', {cache: 'no-store'});
-        if (response.ok && await response.text() !== initial && !pulling && !stopping && !stopped) {
+        if (response.ok && await response.text() !== initial && !pulling && !stopping && !stopped && !reloadPaused) {
           location.reload();
           return;
         }
@@ -242,6 +285,9 @@ class Handler(BaseHTTPRequestHandler):
                 result = pull_current_branch()
             except PullError as error:
                 return self.json_reply({"ok": False, "message": str(error)}, 409)
+            if result.get("restart"):
+                self.server.restart_requested = True
+                self.server.stopping = stop_requested = True
             return self.json_reply(result)
         finally:
             PULL_LOCK.release()
@@ -298,7 +344,24 @@ def run_server(args):
             server.serve_forever()
         except KeyboardInterrupt:
             pass
-        print("Server Kanvas berhenti.", flush=True)
+        restart_port = server.server_port if getattr(server, "restart_requested", False) else None
+        print("Server Kanvas memulai ulang." if restart_port is not None else "Server Kanvas berhenti.", flush=True)
+    return restart_port  # listener telah ditutup sebelum memulai proses baru
+
+
+def restart_server(port, background):
+    # Jangan membuka tab kedua. Gunakan interpreter yang sama (pythonw pada
+    # launcher Windows) dan port aktual dari listener lama.
+    command = [sys.executable, str(ROOT / "server.py"), str(port), "--no-browser"]
+    if background or sys.platform == "win32":
+        command.append("--background")
+    if sys.platform == "win32":
+        # Popen menangani quoting path Windows; proses baru tidak memakai CMD.
+        subprocess.Popen(command, cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW,
+                         close_fds=True)
+    else:
+        # Ganti proses lama pada sistem POSIX, tanpa meninggalkan proses ganda.
+        os.execv(sys.executable, command)
 
 
 def main():
@@ -310,7 +373,9 @@ def main():
     args = parser.parse_args()
     BACKGROUND = args.background
     if not BACKGROUND:
-        run_server(args)
+        restart_port = run_server(args)
+        if restart_port is not None:
+            restart_server(restart_port, BACKGROUND)
         return
     # pythonw tidak memiliki stdout/stderr; arahkan log keluar repository
     # supaya log tidak membuat working tree Git kotor.
@@ -319,7 +384,9 @@ def main():
     try:
         with log_path.open("a", encoding="utf-8", errors="replace", buffering=1) as log:
             with redirect_stdout(log), redirect_stderr(log):
-                run_server(args)
+                restart_port = run_server(args)
+        if restart_port is not None:
+            restart_server(restart_port, BACKGROUND)
     except OSError as error:
         message = f"Server Kanvas tidak dapat dimulai. Periksa apakah port {args.port} sudah digunakan.\n{error}"
         if sys.platform == "win32":
