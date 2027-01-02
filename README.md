@@ -22,9 +22,10 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 
 ### Eksperimen elevasi (branch `elevasion`)
 
-- Mode Jump nonaktif (default): tekan Spasi untuk naik 8 piksel pada zoom 100%; tahan Spasi untuk terus naik satu level setiap 160 ms. Lepaskan untuk tetap melayang pada level terakhir.
+- Mode Jump nonaktif (default): tap Spasi untuk naik satu level (8 piksel pada zoom 100%); tahan Spasi untuk naik mulus pada 50 piksel/detik. Saat dilepas, tinggi menyesuaikan ke level 8 piksel terdekat dalam 100 ms. Z adalah alternatif dengan fungsi yang sama bila kombinasi tombol Spasi dibatasi keyboard. Lepaskan untuk tetap melayang pada level terakhir.
 - Terbang menembus batas map dan mengabaikan portal ground, tanpa mengaktifkan Ghost atau membuat sprite transparan. Posisi U/V masih diproyeksikan pada grid dasar.
 - Ikon Jump atau tombol **J** menukar mode; mengaktifkan Jump membatalkan kenaikan level dan menurunkan karakter dengan gravitasi. Jika mendarat di luar kontur, karakter kembali ke petak valid terdekat kecuali Ghost masih aktif. Dari ground, Spasi melompat hingga 16 piksel dan kembali setelah 600 ms; tidak ada double jump.
+- Arah, X, Spasi/Z dan toggle J/G/C/H dapat digunakan bersamaan tanpa mengosongkan tombol gerak. Pada keyboard dengan keterbatasan rollover, gunakan Z atau tombol panah sebagai alternatif.
 - Kamera follow mengikuti elevasi tetap dan penurunan dari terbang, tetapi tidak ikut naik-turun saat lompatan biasa. Garis biru 1 px hanya muncul bersama overlay collision (**H**).
 - Level terbang dan mode Jump disimpan untuk pemulihan sesi/proyek; lompatan aktif kembali ke ground saat reload. Membuka map secara manual mereset ketinggian.
 

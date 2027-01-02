@@ -499,26 +499,22 @@ function graphLink(a) {
   graphClick(a,p.map((v,i)=>(v+q[i])/2));
 }
 
-test('Spasi menaikkan elevasi 8 px, kamera follow tetap di kaki, dan garis hanya terlihat bersama collision',()=>{
+test('tap Spasi menaikkan 8 px, kamera follow tetap di kaki, garis hanya bersama collision',()=>{
   const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage),e=a.elements;
   const base=a.tick(1),center=a.sprites[0].center;
-  assert.equal(e.level.value,'100%');
-  assert.equal(e.jumpMode['aria-pressed'],'false');
+  assert.equal(e.level.value,'100%');assert.equal(e.jumpMode['aria-pressed'],'false');
   const before=storage.snapshot().state;
-  press(a.events,' ');
-  const one=a.tick(2);
+  press(a.events,' ');a.tick(41);press(a.events,' ',{repeat:true});
+  a.events.keyup({key:' ',preventDefault(){}});
+  const one=a.tick(141);
   assert.deepEqual(a.sprites[0].center,center);
   assert.deepEqual(one[0][2],base[0][2].map(([x,y])=>[x,y+8]));
   assert.deepEqual(one.at(-1),['#2684ff',1,[center,[center[0],center[1]+8]],null]);
-  assert.equal(one.at(-2)[2][0][1],center[1]+8);
-  press(a.events,' ',{repeat:true});assert.equal(a.pending(),true);
-  a.events.keyup({key:' ',preventDefault(){}});
-  press(a.events,' ');
-  const two=a.tick(3);
-  assert.deepEqual(a.sprites[0].center,center);
+  assert.equal(one.at(-2)[2][0][1],center[1]+8);assert.equal(a.pending(),false);
+  press(a.events,' ');a.tick(181);a.events.keyup({key:' ',preventDefault(){}});
+  const two=a.tick(281);
   assert.deepEqual(two.at(-1),['#2684ff',1,[center,[center[0],center[1]+16]],null]);
-  a.events.keyup({key:' ',preventDefault(){}});e.footprint.onclick();
-  const hidden=a.tick(4);
+  e.footprint.onclick();const hidden=a.tick(282);
   assert.equal(hidden.some(s=>s[0]==='#2684ff'||s[0]==='#65e6a3'),false);
   assert.deepEqual(a.sprites[0].center,center);
   assert.ok(a.hasTimer(300));a.fireTimer(300);
@@ -570,20 +566,25 @@ test('terbang menembus batas dan portal tanpa Ghost, lalu J mendarat pada petak 
   assert.equal(ground.mapId,'A');assert.equal(ground.ghost,false);assert.equal(restored.hasTimer(240),false);
 });
 
-test('tahan Spasi naik satu level setiap 160 ms, lepas berhenti, J membatalkan kenaikan',()=>{
+test('hold Space naik mulus, lepas dibulatkan turun/naik, lalu J membatalkan kenaikan',()=>{
   const storage=memoryStorage(fixture({following:true})),a=loadApp(900,600,storage);
   a.tick(1);press(a.events,' ');
-  const check=(time,height)=>{
+  const height=(time)=>{
     const lines=a.tick(time),line=lines.find(s=>s[0]==='#2684ff');
-    assert.equal(line[2][1][1]-line[2][0][1],height);
     assert.deepEqual(a.sprites[0].center,[450,300]);
+    return line?line[2][1][1]-line[2][0][1]:0;
   };
-  check(2,8);press(a.events,' ',{repeat:true});check(161,16);check(321,24);
-  a.events.keyup({key:' ',preventDefault(){}});check(322,24);
-  assert.equal(a.pending(),false);a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,3);
-  press(a.events,' ');check(323,32);
-  press(a.events,'j');
-  a.tick(800);assert.equal(a.pending(),false);
+  assert.equal(height(81),4);press(a.events,' ',{repeat:true});
+  assert.equal(height(161),8);assert.equal(height(201),10);
+  a.events.keyup({key:' ',preventDefault(){}});
+  const settling=height(251);assert.ok(settling>8&&settling<10);
+  assert.equal(height(301),8);assert.equal(a.pending(),false);
+  press(a.events,' ');assert.equal(height(551),20.5);
+  a.events.keyup({key:' ',preventDefault(){}});
+  assert.equal(height(651),24);assert.equal(a.pending(),false);
+  a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,3);
+  press(a.events,' ');assert.equal(height(691),26);
+  press(a.events,'j');a.tick(1100);assert.equal(a.pending(),false);
   a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,undefined);
   assert.equal(storage.snapshot().state.jumpMode,true);assert.equal(a.elements.jumpMode['aria-pressed'],'true');
   a.events.keyup({key:' ',preventDefault(){}});press(a.events,'j');assert.equal(a.elements.jumpMode['aria-pressed'],'false');
@@ -622,10 +623,62 @@ test('Jump dari elevasi inspeksi mendarat dengan gravitasi; nonaktifkan Jump unt
   assert.ok(Math.abs(a.sprites[0].center[1]-288)<1e-7); // jatuh 4 px dalam 150 ms
   e.jumpMode.onclick();a.tick(302);
   assert.deepEqual(a.sprites[0].center,[450,300]);assert.equal(a.pending(),false);
-  a.events.keyup({key:' ',preventDefault(){}});press(a.events,' ');a.tick(303);
+  a.events.keyup({key:' ',preventDefault(){}});press(a.events,' ');a.events.keyup({key:' ',preventDefault(){}});a.tick(403);
   assert.deepEqual(a.sprites[0].center,[450,292]);
   a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,1);
   assert.equal(storage.snapshot().state.jumpMode,undefined);
+});
+
+test('seluruh chord delapan arah WASD/panah + X + Space, di kedua mode dan urutan tombol',()=>{
+  const directions=[['s',0,1],['sd',1,1],['d',1,0],['wd',1,-1],['w',0,-1],['wa',-1,-1],['a',-1,0],['sa',-1,1]];
+  const arrows={w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRight'};
+  for(const mode of [false,true])for(const useArrows of [false,true])for(const liftFirst of [false,true])for(const [dir,x,y] of directions){
+    const project=fixture();project.state.jumpMode=mode;
+    const storage=memoryStorage(project),a=loadApp(900,600,storage);a.tick(1);
+    const codes=[...dir].map(k=>useArrows?arrows[k]:'Key'+k.toUpperCase());
+    const chord=liftFirst?['Space','KeyX',...codes]:[...codes,'KeyX','Space'];
+    for(const code of chord)press(a.events,'Unidentified',{code});
+    const lines=a.tick(21),line=lines.find(s=>s[0]==='#2684ff');
+    assert.ok(line&&line[2][1][1]>line[2][0][1],chord.join('+'));
+    a.events.pagehide();const p=storage.snapshot().state.player;
+    assert.ok(Math.abs(Math.hypot(p.u-3,p.v-3)-.6)<1e-7,chord.join('+'));
+    assert.equal(Math.sign(p.u-p.v),x);assert.equal(Math.sign(p.u+p.v-6),y);
+  }
+});
+
+test('Z alternatif mendukung sprint, pelepasan salah satu dari dua tombol angkat tidak menghentikan ascent',()=>{
+  const storage=memoryStorage(fixture()),a=loadApp(900,600,storage);a.tick(1);
+  for(const code of ['KeyW','KeyD','KeyX','KeyZ'])press(a.events,'Unidentified',{code});
+  let lines=a.tick(81);assert.ok(lines.at(-1)[2][1][1]-lines.at(-1)[2][0][1]>0);
+  press(a.events,'Unidentified',{code:'Space'});
+  a.events.keyup({key:'Unidentified',code:'KeyZ',preventDefault(){}});
+  lines=a.tick(161);assert.ok(Math.abs(lines.at(-1)[2][1][1]-lines.at(-1)[2][0][1]-8)<1e-7);
+  for(const code of ['KeyW','KeyD','KeyX','Space'])a.events.keyup({key:'Unidentified',code,preventDefault(){}});
+  a.tick(261);assert.equal(a.pending(),false);
+  a.events.pagehide();assert.equal(storage.snapshot().state.player.elevation,1);
+  press(a.events,'j');a.tick(500);press(a.events,'Unidentified',{code:'KeyZ'});a.tick(600);
+  assert.ok(a.pending()); // Z juga memulai lompatan.
+});
+
+test('G, J, C, H, M dan tombol Ghost tidak mengosongkan sprint atau arah yang ditahan',()=>{
+  const project=fixture(),map=[[0,0],[30,0],[30,30],[0,30]];
+  project.maps[0].polygon=map;project.state.polygon=map;
+  project.state.player={u:15,v:15,facing:{x:1,y:1}};
+  project.state.camera.center=[15,15];
+  const storage=memoryStorage(project),a=loadApp(900,600,storage);a.tick(1);
+  for(const code of ['KeyS','KeyD','KeyX'])press(a.events,'Unidentified',{code});
+  let time=21,expected=15.6;
+  a.tick(time);a.events.pagehide();assert.ok(Math.abs(storage.snapshot().state.player.u-expected)<1e-7);
+  for(const action of [()=>press(a.events,'g'),()=>a.elements.ghostBtn.onclick(),()=>press(a.events,'j'),()=>press(a.events,'c'),()=>press(a.events,'h'),()=>press(a.events,'m')]){
+    action();time+=20;expected+=.6;a.tick(time);a.events.pagehide();
+    assert.ok(Math.abs(storage.snapshot().state.player.u-expected)<1e-7);
+    assert.equal(storage.snapshot().state.player.v,15);
+  }
+  assert.equal(storage.snapshot().state.ghost,false);
+  assert.equal(storage.snapshot().state.jumpMode,true);
+  press(a.events,' ');time+=20;expected+=.6;a.tick(time);a.events.pagehide();
+  assert.ok(Math.abs(storage.snapshot().state.player.u-expected)<1e-7);
+  assert.ok(a.pending());
 });
 
 test('capture, dialog daftar, graf dan pemulihan session menjaga map serta kamera',async()=>{
@@ -843,6 +896,7 @@ test('Ghost di UI menembus tepi dan kembali pada posisi valid, shortcut tidak be
   assert.equal(sprites[0].alpha,1);
   e.mapsBtn.onclick();
   press(events,'d');
+  if(pending())tick(230);
   assert.ok(e.mapDialog.open&&!pending());
 });
 

@@ -119,9 +119,9 @@
   footprint.onclick=()=>{if(player.ready)setFootprint(!showFootprint);};
   ghost.onclick=()=>{
     if(!player.ready)return;
-    player.setGhost(!player.ghost);
+    player.setGhost(!player.ghost,performance.now());
     updateControls();changed();
-    notify(player.ghost?'Ghost aktif. Collision dilewati.':'Ghost nonaktif. Collision kembali aktif.');
+    notify(player.ghost?'Ghost aktif.':'Ghost nonaktif.');
   };
   bindCharacterControls(player,follow.onclick,footprint.onclick,()=>Boolean(worldUI?.blocked||portalEditor?.active),changed);
   function setAnimating(active) {
@@ -372,9 +372,10 @@
   window.addEventListener('keydown',e=>{
     if(e.repeat||e.ctrlKey||e.metaKey||worldUI.blocked||
         e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return;
-    const key=e.key.toLowerCase();
+    const key=characterKey(e);
     let action;
     if(key==='j'&&!e.altKey) {e.preventDefault?.();jump.onclick();return;}
+    if(key==='g'&&!e.altKey) {e.preventDefault?.();ghost.onclick();return;}
     if(key==='m'&&!e.altKey&&!e.shiftKey) {
       if(polygon){e.preventDefault?.();setMinimapShown(!minimapShown);}
       return; // Mengatur overlay tidak menghentikan gerakan karakter.
@@ -382,7 +383,6 @@
     if(key==='m')action=e.altKey?()=>worldUI.show('graph'):()=>capture();
     else if(!e.altKey&&key==='s'&&e.shiftKey)action=exportProject;
     else if(!e.altKey&&(key==='?'||key==='/'&&e.shiftKey))action=worldUI.showShortcuts;
-    else if(!e.altKey&&key==='g')action=ghost.onclick;
     else if(!e.altKey&&key==='p')action=portalEditor.toggle;
     if(action){e.preventDefault?.();player.stop();action();}
   });
