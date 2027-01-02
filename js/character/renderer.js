@@ -18,7 +18,7 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
   }
 
   const {u, v, facing, appearance} = pose;
-  const {image, footX, footY} = pose.visual?.frame || appearance;
+  const frame = pose.visual?.frame || appearance;
   const [x,groundY] = camera.screen(u,v);
   const scale = camera.zoom;
   const y = groundY - pose.heightPx*scale;
@@ -31,11 +31,9 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
     ctx.strokeStyle='#2684ff';ctx.lineWidth=1;ctx.stroke();
     ctx.restore();
   }
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  if (pose.ghost) ctx.globalAlpha = 0.48;
-  ctx.translate(x,y);
-  if (pose.visual ? pose.visual.mirror : facing.x < 0) ctx.scale(-1,1);
-  ctx.drawImage(image, -footX*scale, -footY*scale, image.width*scale, image.height*scale);
-  ctx.restore();
+  WorldSprite.draw(ctx,camera,pose,frame,{
+    elevationPx:pose.heightPx,
+    mirror:pose.visual?pose.visual.mirror:facing.x<0,
+    opacity:pose.ghost?0.48:1
+  });
 }

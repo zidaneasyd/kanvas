@@ -193,4 +193,4 @@ Proyek v3 menyimpan posisi tampilan masing-masing map sebagai `graphPositions: [
 
 ### Objek native (eksperimen)
 
-Setiap kontur map yang aktif menampilkan satu balok Canvas, tanpa gambar eksternal. Alas mengikuti grid U/V (0,5 × 0,5 petak), tinggi 128 px pada zoom 100%, dan diposisikan pada petak valid terdekat dari pusat map. Balok mengikuti kamera, pan dan zoom. Render karakter menggunakan urutan kedalaman sederhana; balok masih objek visual, tidak memblokir collision atau membutuhkan data tersendiri dalam JSON proyek.
+Setiap kontur map yang aktif menampilkan satu balok Canvas, tanpa gambar eksternal. Alas mengikuti grid U/V (0,5 × 0,5 petak), tinggi 64 px pada zoom 100%, dan diposisikan pada petak valid terdekat dari pusat map. Balok mengikuti kamera, pan dan zoom. Balok dirasterisasi sekali sebagai sprite Canvas transparan 32 × 80 px pada 1×, dengan anchor alas (16, 72). Modul sprite bersama menangani skala, elevasi posisi, opacity, mirror dan urutan kedalaman; visual bawaan dapat diganti frame lain dengan format image/anchor yang sama. Balok masih objek visual, tidak memblokir collision atau membutuhkan data tersendiri dalam JSON proyek.
