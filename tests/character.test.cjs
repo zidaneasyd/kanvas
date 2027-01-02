@@ -128,7 +128,7 @@ test('spawn memilih petak valid terdekat dan tombol ganda tidak menggandakan ger
 
 test('ukuran, piksel, transparansi dan titik kaki mengikuti isi JSON', () => {
   const pixels = [];
-  const read = vm.runInNewContext(fs.readFileSync(join(__dirname,'../js/character/asset.js'),'utf8')+
+  const read = vm.runInNewContext(['analysis','asset'].map(file => fs.readFileSync(join(__dirname,'../js/character/',file+'.js'),'utf8')).join('\n')+
     '\nreadCharacterAsset',{document:{createElement:() => ({getContext:() => ({
       fillRect(x,y) { pixels.push([x,y,this.fillStyle]); }
     })})}});

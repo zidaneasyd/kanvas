@@ -1,8 +1,8 @@
 :root { color-scheme: dark; background: #121212 }
 body { margin: 0; overflow: hidden }
-canvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
+#kanvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
          touch-action: none; cursor: grab; user-select: none }
-canvas.drag { cursor: grabbing }
+#kanvas.drag { cursor: grabbing }
 #back, #cut, .controls { position: fixed; top: calc(4px + env(safe-area-inset-top)) }
 #back, #cut { left: calc(4px + env(safe-area-inset-left)) }
 #tools [hidden] { display: none }
@@ -36,6 +36,30 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #follow[aria-pressed=true], #footprint[aria-pressed=true] { color: #70bdff }
 #notice { max-width: calc(100vw - 48px); width: max-content; overflow-wrap: anywhere;
   border-radius: 6px; pointer-events: none }
-@media (max-width: 340px) {
-  .controls button { width: 28px }
+@media (max-width: 380px) {
+  .controls button { width: clamp(22px, calc((100vw - 40px) / 10), 28px) }
 }
+
+#spriteInspector { position: fixed; z-index: 2; right: calc(8px + env(safe-area-inset-right));
+  top: calc(42px + env(safe-area-inset-top)); width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); box-sizing: border-box;
+  overflow-y: auto; border: 1px solid #414141; border-radius: 8px; padding: 12px;
+  background: #202020; color: #dedede; font: 12px/1.5 system-ui; }
+#spriteInspector[hidden] { display: none }
+#inspect[aria-pressed=true] { color: #70bdff }
+.inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px }
+.inspector-heading strong { font-size: 14px; overflow-wrap: anywhere; min-width: 0 }
+.inspector-heading button { flex: 0 0 28px; height: 28px }
+#inspectPreview { display: block; width: 100%; height: auto; background: #161616;
+  border-radius: 4px; image-rendering: pixelated }
+.inspect-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 6px; font-size: 11px }
+.inspect-bounds { color: #70bdff } .inspect-mass { color: #f4f4f4 }
+.inspect-foot { color: #65e6a3 } .inspect-anatomy { color: #ffcc66 }
+.inspect-metrics { display: grid; grid-template-columns: 40% minmax(0,1fr); gap: 6px; margin: 12px 0 }
+.inspect-metrics dt { color: #aaa } .inspect-metrics dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+.inspect-section { border-top: 1px solid #414141; padding-top: 9px; margin-top: 9px }
+.inspect-section p { margin: 4px 0; color: #bbb; white-space: pre-line }
+#inspectRegions:empty { display: none }
+#inspectSwatches { padding: 0; list-style: none; margin: 6px 0 0; max-height: 132px; overflow-y: auto }
+#inspectSwatches li { display: flex; align-items: center; gap: 7px; margin: 3px 0 }
+.swatch { display: inline-block; width: 14px; height: 14px; flex: 0 0 14px; border: 1px solid #555; box-sizing: border-box }

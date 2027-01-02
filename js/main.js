@@ -57,6 +57,11 @@
   updateControls();
 
   const upload = document.getElementById('upload');
+  const inspector = createCharacterInspector(document.getElementById('inspect'),
+    document.getElementById('spriteInspector'), document.getElementById('inspectPreview'),
+    Object.fromEntries(['name','dimensions','bounds','pixels','center','centroid','foot','silhouette',
+      'anatomy','regions','palette','swatches','close'].map(key =>
+      [key, document.getElementById('inspect' + key[0].toUpperCase() + key.slice(1))])));
   const fileInput = document.getElementById('characterFile');
   upload.onclick = () => {
     player.stop();
@@ -70,6 +75,7 @@
     try {
       const asset = readCharacterAsset(JSON.parse(await file.text()));
       player.setAppearance(asset);
+      inspector.setAsset(asset);
       updateControls();
       const label = asset.name + ' · ' + asset.image.width + ' × ' + asset.image.height + ' px';
       upload.title = 'Ganti karakter · ' + label;

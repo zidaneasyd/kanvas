@@ -22,24 +22,9 @@ function readCharacterAsset(data) {
   image.width = width;
   image.height = height;
   const ctx = image.getContext('2d');
-  let footX, footY;
-  for (const [y,row] of rows.entries()) {
-    const pixels = [...row];
-    if (pixels.length !== width) throw new Error('Lebar baris ' + (y+1) + ' berbeda.');
-    let left = width, right = 0;
-    for (const [x,symbol] of pixels.entries()) {
-      if (symbol === '.') continue;
-      if (!colors.has(symbol)) throw new Error('Simbol tanpa warna di baris ' + (y+1) + ', kolom ' + (x+1) + '.');
-      left = Math.min(left,x);
-      right = x+1;
-      ctx.fillStyle = colors.get(symbol);
-      ctx.fillRect(x,y,1,1);
-    }
-    if (right) {
-      footX = (left+right)/2;
-      footY = y+1;
-    }
-  }
-  if (!footY) throw new Error('Sprite sepenuhnya transparan.');
-  return {name:name.trim(), image, footX, footY};
+  const analysis = analyzeCharacterPixels(rows, colors, (x,y,color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x,y,1,1);
+  });
+  return {name:name.trim(), image, footX:analysis.foot.x, footY:analysis.foot.y, analysis};
 }

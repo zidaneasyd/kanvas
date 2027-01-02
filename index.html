@@ -7,7 +7,9 @@
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/polygon.js"></script>
   <script defer src="js/camera.js"></script>
+  <script defer src="js/character/analysis.js"></script>
   <script defer src="js/character/asset.js"></script>
+  <script defer src="js/character/inspector.js"></script>
   <script defer src="js/character/collision.js"></script>
   <script defer src="js/character/controller.js"></script>
   <script defer src="js/character/renderer.js"></script>
@@ -65,6 +67,9 @@
       <path d="M12 4v5m0 6v5M1 12h5m12 0h5"/>
     </svg>
   </button>
+  <button id="inspect" disabled title="Inspeksi struktur sprite" aria-label="Inspeksi struktur sprite" aria-controls="spriteInspector" aria-expanded="false" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M7.5 10.5h6m-3-3v6"/></svg>
+  </button>
   <input id="characterFile" type="file" accept=".json,application/json" hidden>
   <button id="run" title="Run" aria-label="Run" disabled>
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -72,6 +77,26 @@
     </svg>
   </button>
 </div>
+<aside id="spriteInspector" hidden aria-label="Inspeksi struktur sprite">
+  <header class="inspector-heading"><strong id="inspectName"></strong>
+    <button id="inspectClose" title="Tutup inspeksi" aria-label="Tutup inspeksi">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <canvas id="inspectPreview" width="280" height="220" aria-label="Pratinjau sprite dan penanda struktur"></canvas>
+  <div class="inspect-legend"><span class="inspect-bounds">+ Pusat batas</span><span class="inspect-mass">◇ Pusat piksel</span><span class="inspect-foot">⌄ Kaki</span><span class="inspect-anatomy">▧ Anatomi perkiraan</span></div>
+  <dl class="inspect-metrics">
+    <dt>Ukuran JSON</dt><dd id="inspectDimensions"></dd>
+    <dt>Batas isi</dt><dd id="inspectBounds"></dd>
+    <dt>Piksel berwarna</dt><dd id="inspectPixels"></dd>
+    <dt>Pusat batas</dt><dd id="inspectCenter"></dd>
+    <dt>Pusat piksel</dt><dd id="inspectCentroid"></dd>
+    <dt>Titik kaki</dt><dd id="inspectFoot"></dd>
+    <dt>Siluet</dt><dd id="inspectSilhouette"></dd>
+  </dl>
+  <div class="inspect-section"><strong>Anatomi</strong><p id="inspectAnatomy"></p><p id="inspectRegions"></p></div>
+  <div class="inspect-section"><strong id="inspectPalette"></strong><ul id="inspectSwatches"></ul></div>
+</aside>
 <div id="stats">
   <output id="level" aria-label="Zoom">200%</output>
   <button id="animate" title="Aktifkan animasi berkelanjutan" aria-label="Animasi" aria-pressed="false">

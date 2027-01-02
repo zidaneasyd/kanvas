@@ -1,6 +1,6 @@
 # Kanvas
 
-Grid isometrik interaktif dengan generator poligon dan kontrol karakter. Tahap 1 pada branch `procedural-sprite` menggunakan gambar statis dari JSON.
+Grid isometrik interaktif dengan generator poligon dan kontrol karakter. Tahap 2A pada branch `procedural-sprite` menambahkan analisis struktur gambar statis dari JSON.
 
 ## Menjalankan
 
@@ -28,6 +28,16 @@ Setiap simbol mewakili satu piksel. Titik berarti transparan. Semua baris harus 
 
 Mengganti JSON mempertahankan posisi saat ini. Jika file gagal dibaca, karakter sebelumnya tetap aktif. Mengacak peta akan memindahkan karakter ke titik awal peta baru.
 
+## Inspeksi struktur sprite (Tahap 2A)
+
+Setelah unggah JSON, klik ikon inspeksi (kaca pembesar) di kanan atas. Map tidak perlu dibuat terlebih dahulu. Panel menampilkan gambar asli dengan batas isi, pusat batas (+ biru), pusat massa piksel (berlian putih), titik kaki (hijau), dan kotak anatomi perkiraan (kuning putus-putus).
+
+Analisis membaca simbol Unicode, transparansi dan warna dari JSON saat impor, bukan setiap frame. Semua koordinat memakai piksel sumber: kiri/atas inklusif, kanan/bawah eksklusif. Pusat massa adalah rata-rata pusat semua piksel berwarna. Titik kaki tetap di tengah bentang baris terbawah yang terisi seperti tahap 1. Histogram menggabungkan alias RGB yang sama dan menghitung warna yang tidak dipakai. Kepadatan siluet adalah bagian berwarna dari kotak batas; keliling menghitung sisi piksel yang berbatasan dengan transparansi atau tepi, termasuk lubang.
+
+Data lengkap tersedia pada `appearance.analysis`: dimensi, `bounds`, `center`, `centroid`, `foot`, jumlah piksel, `palette`, profil jumlah/rentang piksel per baris (`silhouette.rows`) dan `anatomy`. Panel menampilkan maksimal 128 warna, tetapi data tetap utuh.
+
+Anatomi masih heuristik geometri: penyempitan di antara bagian lebih lebar dan percabangan dua bagian di bawah. Jika petunjuk kurang jelas, hasilnya parsial atau tidak tersedia. Kotak perkiraan bukan segmentasi per piksel, bukan skeleton dan tidak mengubah gambar, titik kaki, collision, kamera, atau animasi. Tidak ada indeks piksel atau palet khusus karakter. Pemisahan layer dan anchor sendi menjadi tahap selanjutnya.
+
 ## Kontrol kanvas
 
 - Seret dengan tombol tengah mouse, jari, atau pena untuk menggeser kamera.
@@ -47,7 +57,9 @@ Mengganti JSON mempertahankan posisi saat ini. Jika file gagal dibaca, karakter 
 | --- | --- |
 | `js/polygon.js` | Membentuk kontur acak di grid, menelusuri batas luar, dan menghitung luas dalam koordinat grid. |
 | `js/camera.js` | Mengubah koordinat layar dan grid, menangani pan, zoom, reset, pemilihan petak, dan kamera pengikut. |
-| `js/character/asset.js` | Memeriksa data JSON dan menggambar piksel sekali ke kanvas terpisah. |
+| `js/character/analysis.js` | Mengukur geometri siluet, histogram warna dan perkiraan anatomi dari piksel JSON. |
+| `js/character/asset.js` | Memeriksa JSON, menyimpan hasil analisis dan menggambar piksel sekali ke kanvas terpisah. |
+| `js/character/inspector.js` | Menampilkan pratinjau dan statistik analisis tanpa mengubah renderer map. |
 | `js/character/controller.js` | Mengolah input, waktu gerak, posisi, dan arah hadap. |
 | `js/character/collision.js` | Mencari titik awal, menguji lintasan tapak segi enam, dan menghitung pergeseran di dinding. |
 | `js/character/renderer.js` | Menggambar karakter dan tapaknya pada proyeksi kamera. |

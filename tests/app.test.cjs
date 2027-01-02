@@ -10,7 +10,7 @@ const vm = require('node:vm');
 function loadApp(width = 900, height = 600) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
-  const events = {}, elements = {}, strokes = [], sprites = [];
+  const events = {}, elements = {}, strokes = [], sprites = [], previews = [];
   let frame, idle, path, start, closed;
   const ctx = {
     save() {}, restore() {}, translate(x,y) { this.center = [x,y]; this.flip = false; },
@@ -26,8 +26,14 @@ function loadApp(width = 900, height = 600) {
     const prev = events[event];
     events[event] = e => { prev?.(e); fn(e); };
   };
+  const makeElement = () => ({
+    children:[], style:{}, focus() { this.focused = true; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; }
+  });
   for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) {
     elements[id] = {
+      ...makeElement(),
       hidden: html.includes('id="' + id + '" hidden'),
       getAttribute(name) { return this[name]; },
       setAttribute(name, value) { this[name] = value; }
@@ -39,9 +45,14 @@ function loadApp(width = 900, height = 600) {
     classList: {add() {}, remove() {}},
     setPointerCapture() {}, hasPointerCapture: () => false
   });
+  Object.assign(elements.inspectPreview, {width:280,height:220,getContext:() => ({
+    clearRect() {}, strokeRect() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    closePath() {}, stroke() {},
+    drawImage(...args) { previews.push({args, smooth:this.imageSmoothingEnabled}); }
+  })});
   const env = vm.createContext({
     document: {getElementById: id => elements[id], addEventListener: listen,
-      createElement: () => ({getContext: () => ({fillRect() {}})})},
+      createElement: tag => tag === 'canvas' ? ({getContext: () => ({fillRect() {}})}) : makeElement()},
     window: {addEventListener: listen}, performance: {now: () => 1},
     matchMedia: () => ({addEventListener() {}}), ResizeObserver: class { observe() {} },
     requestAnimationFrame(fn) { assert.ok(!frame); frame = fn; return 1; },
@@ -57,7 +68,7 @@ function loadApp(width = 900, height = 600) {
     next(time);
     return strokes.slice();
   }
-  return {elements, events, tick, sprites, pending: () => Boolean(frame), idle: () => idle()};
+  return {elements, events, tick, sprites, previews, pending: () => Boolean(frame), idle: () => idle()};
 }
 
 test('zoom, pan tombol tengah dan reset kamera dengan klik tengah ganda', () => {
@@ -324,4 +335,51 @@ test('zoom follow 100% terpisah dari zoom manual dan reset 200%', async () => {
   }
   events.keydown({key:'0'});
   assert.equal(e.level.value,'200%');
+});
+
+
+test('inspeksi JSON sebelum map: hitung, tampilkan, tutup tanpa meminta frame baru', async () => {
+  const {elements:e, tick, pending, previews} = loadApp();
+  tick(0);
+  assert.ok(e.inspect.disabled && e.spriteInspector.hidden);
+  e.inspect.onclick();
+  assert.ok(e.spriteInspector.hidden);
+  await uploadCharacter(e,pixelAsset);
+  tick(1);
+  assert.ok(!e.inspect.disabled && e.follow.disabled);
+  e.inspect.onclick();
+  assert.ok(!e.spriteInspector.hidden && !pending());
+  assert.equal(e.inspect['aria-expanded'],'true');
+  assert.equal(e.inspectName.textContent,'Uji');
+  assert.equal(e.inspectDimensions.textContent,'3 × 2 px');
+  assert.equal(e.inspectPixels.textContent,'3 / 6');
+  assert.equal(e.inspectFoot.textContent,'1, 2');
+  assert.match(e.inspectAnatomy.textContent,/tidak cukup jelas/);
+  assert.equal(e.inspectSwatches.children.length,1);
+  assert.equal(previews.length,1);
+  assert.deepEqual(previews[0].args.slice(1,5),[0,0,2,2]);
+  assert.equal(previews[0].smooth,false);
+  e.inspectClose.onclick();
+  assert.ok(e.spriteInspector.hidden && e.inspect.focused && !pending());
+});
+
+test('inspeksi mengganti data saat unggah dan menjaga data setelah JSON ditolak', async () => {
+  const {elements:e, tick, previews} = loadApp();
+  e.polygon.onclick();
+  await uploadCharacter(e,pixelAsset);
+  e.inspect.onclick();
+  e.cut.onclick();
+  tick(1);
+  await uploadCharacter(e,{name:'Baru',palette:{x:'#123456',y:'#abcdef'}, rows:['....','.xy.','..y.']});
+  tick(2);
+  assert.ok(!e.spriteInspector.hidden && !e.inspect.hidden && !e.follow.disabled);
+  assert.equal(e.inspectName.textContent,'Baru');
+  assert.equal(e.inspectBounds.textContent,'2 × 2 px · (1, 1)');
+  assert.equal(e.inspectPalette.textContent,'2 / 2 warna digunakan');
+  assert.equal(e.inspectSwatches.children.length,2);
+  assert.equal(previews.length,2);
+  await uploadCharacter(e,{...pixelAsset,rows:['?']});
+  assert.equal(e.inspectName.textContent,'Baru');
+  assert.equal(previews.length,2);
+  assert.match(e.notice.textContent,/tanpa warna/);
 });
