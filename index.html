@@ -14,6 +14,11 @@
   <script defer src="js/character/controller.js"></script>
   <script defer src="js/character/renderer.js"></script>
   <script defer src="js/renderer.js"></script>
+  <script defer src="js/world/maps.js"></script>
+  <script defer src="js/world/session.js"></script>
+  <script defer src="js/world/project.js"></script>
+  <script defer src="js/world/portal.js"></script>
+  <script defer src="js/world/ui.js"></script>
   <script defer src="js/main.js"></script>
 </head>
 <body>
@@ -77,6 +82,41 @@
     </svg>
   </button>
 </div>
+<div id="worldTools" role="group" aria-label="Kontrol dunia">
+  <button id="mapsBtn" title="Peta tersimpan (M)" aria-label="Peta tersimpan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg><span id="mapsCount" hidden></span></button>
+  <button id="saveMapBtn" disabled title="Simpan peta (Shift+M)" aria-label="Simpan peta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg></button>
+  <button id="portalTool" disabled title="Portal dua arah (P)" aria-label="Portal" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4h11v16M9 12h12m-4-4 4 4-4 4"/></svg></button>
+  <button id="ghostBtn" disabled title="Ghost (G)" aria-label="Ghost" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V10a7 7 0 0 1 14 0v11l-3-3-4 3-4-3zM9 10h.1M15 10h.1"/></svg></button>
+  <button id="shortcutsBtn" title="Panduan shortcut (?)" aria-label="Panduan shortcut"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.5.9-2 1.4-2 3M12 17h.01"/></svg></button>
+</div>
+<div id="portalHint" hidden><span id="portalHintText"></span><button id="portalConfirm" hidden>Sambungkan</button><button id="portalCancel">Batal</button></div>
+<div id="portalFlash" aria-hidden="true"></div>
+<dialog id="mapDialog" aria-labelledby="mapDialogTitle">
+  <section class="world-dialog-content">
+    <header><h2 id="mapDialogTitle">Peta tersimpan</h2><button id="mapClose" aria-label="Tutup">×</button></header>
+    <div id="mapActions">
+      <div class="world-action-row"><button id="mapListBtn" aria-pressed="true">Daftar</button><button id="mapGraphBtn" aria-pressed="false">Sambungan</button><button id="captureMapBtn">+ Simpan peta</button></div>
+      <div class="world-action-row"><button id="exportProjectBtn">Ekspor JSON</button><button id="importProjectBtn">Impor JSON</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
+    </div>
+    <p id="mapError" role="alert" hidden></p>
+    <div id="mapList"></div><div id="mapGraph" hidden></div>
+  </section>
+</dialog>
+<dialog id="shortcutDialog" aria-labelledby="shortcutTitle">
+  <section class="world-dialog-content">
+    <header><h2 id="shortcutTitle">Shortcut</h2><button id="shortcutClose" aria-label="Tutup">×</button></header>
+    <dl class="shortcut-list">
+      <dt>WASD / Panah</dt><dd>Gerak delapan arah</dd>
+      <dt>C</dt><dd>Kamera follow 100%</dd><dt>H</dt><dd>Collision lingkaran</dd>
+      <dt>G</dt><dd>Ghost</dd><dt>0</dt><dd>Reset kamera</dd>
+      <dt>M</dt><dd>Daftar peta</dd><dt>Shift + M</dt><dd>Simpan peta</dd>
+      <dt>Alt + M</dt><dd>Graf sambungan</dd><dt>P</dt><dd>Edit portal</dd>
+      <dt>Klik kanan portal</dt><dd>Hapus pasangan portal</dd>
+      <dt>Shift + S</dt><dd>Ekspor proyek JSON</dd><dt>?</dt><dd>Panduan shortcut</dd>
+      <dt>Esc</dt><dd>Batal portal / kembali ke grid</dd>
+    </dl>
+  </section>
+</dialog>
 <aside id="spriteInspector" hidden aria-label="Inspeksi struktur sprite">
   <header class="inspector-heading"><strong id="inspectName"></strong>
     <button id="inspectClose" title="Tutup inspeksi" aria-label="Tutup inspeksi">

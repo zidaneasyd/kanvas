@@ -14,17 +14,17 @@ const Polygon = (() => {
   const rand = n => Math.floor(Math.random() * n);
   const between = (low, high) => low + rand(high - low + 1);
 
-  const SIZE = 64;
+  const SIZE = 98;
   const pick = list => list[rand(list.length)];
 
   // Letakkan pusat-pusat blok dengan jarak yang bervariasi. Kota lebih
   // rapat daripada desa dan punya lebih banyak persimpangan.
   function region() {
     const dense = rand(2) === 1;
-    const width = between(50, SIZE);
-    const height = between(dense ? 45 : 38, SIZE);
+    const width = between(70, SIZE);
+    const height = between(dense ? 65 : 55, SIZE);
     const spacing = dense ? 9 : 12;
-    const target = between(dense ? 10 : 6, dense ? 16 : 10);
+    const target = Math.round(between(dense ? 10 : 6, dense ? 16 : 10) * width * height / 3200);
     const centers = [[Math.floor(width / 2), Math.floor(height / 2)]];
     for (let attempt = 0; attempt < 120 && centers.length < target; attempt++) {
       const x = between(10, width - 11), y = between(10, height - 11);
@@ -213,5 +213,5 @@ const Polygon = (() => {
     return {lines, contains};
   }
 
-  return {random, area, interiorGrid};
+  return {random, area, interiorGrid, maxSize: SIZE};
 })();

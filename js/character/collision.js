@@ -28,6 +28,31 @@ const CharacterCollision = (() => {
   const radius = 3/8;
   const epsilon = 1e-8;
 
+  function canOccupy(position, contains) {
+    const {u,v}=position||{};
+    if(!Number.isFinite(u)||!Number.isFinite(v)||Math.abs(u)>=1e7||Math.abs(v)>=1e7) return false;
+    for(let a=Math.floor(u-radius);a<=Math.floor(u+radius);a++) {
+      for(let b=Math.floor(v-radius);b<=Math.floor(v+radius);b++) {
+        if(contains(a,b)) continue;
+        const dx=u-Math.max(a,Math.min(u,a+1)), dy=v-Math.max(b,Math.min(v,b+1));
+        if(Math.hypot(dx,dy)<radius-epsilon) return false;
+      }
+    }
+    return true;
+  }
+
+  function nearest(points, contains, position) {
+    const us=points.map(p=>p[0]),vs=points.map(p=>p[1]);
+    let best=null,distance=Infinity;
+    const left=Math.min(...us),right=Math.max(...us),top=Math.min(...vs),bottom=Math.max(...vs);
+    for(let u=left;u<right;u++) for(let v=top;v<bottom;v++) {
+      if(!contains(u,v)) continue;
+      const d=(u+0.5-position.u)**2+(v+0.5-position.v)**2;
+      if(d<distance) { distance=d;best={u:u+0.5,v:v+0.5}; }
+    }
+    return best;
+  }
+
   // Minkowski sum petak dan lingkaran: empat sisi lurus dan empat sudut bulat.
   // Cari waktu kontak paling awal sepanjang lintasan, termasuk kontak sudut.
   function sweep(u, v, du, dv, distance, contains) {
@@ -135,5 +160,5 @@ const CharacterCollision = (() => {
     return facing;
   }
 
-  return {spawn, advance, radius};
+  return {spawn, advance, radius, canOccupy, nearest};
 })();

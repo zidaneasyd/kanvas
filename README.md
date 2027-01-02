@@ -38,12 +38,42 @@ Data lengkap tersedia pada `appearance.analysis`: dimensi, `bounds`, `center`, `
 
 Anatomi masih heuristik geometri: penyempitan di antara bagian lebih lebar dan percabangan dua bagian di bawah. Jika petunjuk kurang jelas, hasilnya parsial atau tidak tersedia. Kotak perkiraan bukan segmentasi per piksel, bukan skeleton dan tidak mengubah gambar, titik kaki, collision, kamera, atau animasi. Tidak ada indeks piksel atau palet khusus karakter. Pemisahan layer dan anchor sendi menjadi tahap selanjutnya.
 
+## Dunia dan proyek
+
+Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON dan tabrakan lingkaran. Kontrol dunia terdapat di sisi kiri agar bilah kanan atas tetap ringkas.
+
+| Shortcut / kontrol | Fungsi |
+| --- | --- |
+| M | Daftar map tersimpan; pilih untuk membuka dan auto-cut. |
+| Shift + M / ikon tambah | Simpan map aktif tanpa mengubah tampilannya. |
+| Alt + M | Graf sambungan antar-map. Klik thumbnail untuk memuat map. |
+| P / ikon portal | Pilih ruas di kontur lalu hubungkan ke ruas di map lain. |
+| G / ikon Ghost | Karakter transparan, melewati batas map; matikan untuk kembali ke posisi valid terdekat. |
+| Shift + S | Ekspor proyek lengkap JSON. |
+| ? | Panduan shortcut. |
+
+### Portal dua arah
+
+1. Buat dan simpan minimal dua map. Buka salah satunya.
+2. Aktifkan portal dan klik garis kontur. Ruas default dua petak (atau satu jika sisi lebih pendek); geser dua node untuk mengubah panjang minimal satu petak.
+3. Klik **Sambungkan**, pilih map tujuan, lalu klik kontur kedua dan **Pasang keluar**. Pasangan hanya tersimpan jika kedua ruas valid dan tidak bertumpuk. **Batal** / Esc membatalkan editor.
+4. Gerakkan karakter keluar melalui ruas portal; tabrakan lingkaran memicu perpindahan ketika mendekati ruas dari dalam. Ghost juga dapat melewati portal. Posisi keluar sedikit ke dalam map tujuan dan menghadap menjauhi garis. Kamera follow tetap pada 100%. Jeda singkat mencegah transisi bolak-balik.
+5. Klik kanan pada garis portal untuk menghapus kedua endpoint. Menghapus map tersimpan menghapus seluruh link terkait, tanpa menghapus kontur yang kebetulan sedang aktif.
+
+### Penyimpanan dan impor/ekspor
+
+Sesi tab otomatis menyimpan satu snapshot JSON terpisah dari branch `sprite`: posisi, arah hadap, kamera manual/follow, mode potong, animasi grid, tampilan collision, Ghost, map, link portal, dan data asli JSON karakter. Refresh pada alamat dan tab yang sama akan memulihkannya; tombol yang ditahan tidak dilanjutkan. Jika kapasitas atau izin sessionStorage tidak cukup, gunakan ekspor proyek sebagai cadangan.
+
+Ekspor dari dialog peta atau Shift+S; impor dari dialog peta. Format `kanvas-project`, versi 3, mode `procedural-sprite` menyimpan `maps`, `links`, `state`, `character`. Kontur dan link divalidasi sebelum state diganti. Kontur aktif tidak harus disimpan dalam daftar map. Proyek gambar Kanvas v1/v2 dapat dimigrasikan: hanya kontur, pasangan portal resiprokal, posisi dan pengaturan kompatibel yang dibawa; sprite sheet, target gambar, serta aset kombo tidak diimpor. Karakter JSON aktif dipertahankan pada migrasi lama. V3 khusus branch prosedural; file v3 tidak ditujukan untuk diimpor kembali ke branch sprite gambar.
+
+Batas perlindungan: 200 map dan 2.000 pasangan portal. Grid interior dibangun ulang dari kontur, bukan disimpan dalam salinan data.
+
 ## Kontrol kanvas
 
 - Seret dengan tombol tengah mouse, jari, atau pena untuk menggeser kamera.
 - Gulir untuk zoom di posisi kursor. Tombol − dan + memperbesar atau memperkecil dari tengah layar.
 - Klik tengah dua kali, tekan 0, atau gunakan tombol reset untuk kembali ke tengah pada 200%.
-- Klik ikon poligon untuk membuat poligon acak tanpa isian hingga 64 × 64 petak. Setiap klik menyusun blok desa atau kota kecil, menghubungkannya lewat jalur bercabang, dan menambahkan dua hingga empat jalan keluar. Hanya kontur luarnya yang digambar. Kamera memusatkan poligon dan memperkecil zoom hingga 5% jika perlu, termasuk di layar ponsel. Luas mencakup semua petak di dalam garis biru 1 px.
+- Klik ikon poligon untuk membuat poligon acak tanpa isian hingga 98 × 98 petak. Setiap klik menyusun blok desa atau kota kecil, menghubungkannya lewat jalur bercabang, dan menambahkan dua hingga empat jalan keluar. Hanya kontur luarnya yang digambar. Kamera memusatkan poligon dan memperkecil zoom hingga 4% jika perlu, termasuk di layar ponsel. Luas mencakup semua petak di dalam garis biru 1 px.
 - Setelah poligon muncul, klik gunting di kiri atas untuk menyisakan garis luar dan grid di dalamnya. Dalam mode potongan, kontur dan garis interior memakai warna abu-abu grid yang sama dengan tebal 1 px. Garis interior berhenti di kontur dan setiap sisi digambar sekali. Pan dibatasi agar poligon tetap terlihat. Sorotan petak hanya muncul di dalamnya. Reset, tombol 0 dan klik tengah ganda menampilkan seluruh poligon.
 - Saat dipotong, tombol zoom dan layar penuh tetap tersedia bersama angka zoom dan luas. Animasi dijeda. Klik panah kembali di kiri atas, tekan Esc, atau klik dua kali pada kanvas untuk kembali ke grid penuh tanpa mengacak poligon.
 - Klik gelombang di samping FPS untuk animasi berkelanjutan. Klik jeda untuk kembali ke mode sesuai kebutuhan. FPS turun ke nol saat kanvas diam.
@@ -64,7 +94,12 @@ Anatomi masih heuristik geometri: penyempitan di antara bagian lebih lebar dan p
 | `js/character/collision.js` | Mencari titik awal, menguji lintasan lingkaran dengan kontak sisi/sudut secara kontinu, dan menghitung pergeseran di dinding. |
 | `js/character/renderer.js` | Menggambar karakter dan tapaknya pada proyeksi kamera. |
 | `js/renderer.js` | Menjadwalkan frame, menggambar grid, sorotan dan poligon, serta mengukur FPS dan durasi gambar. |
-| `js/main.js` | Menghubungkan modul, ukuran kanvas, kepadatan piksel, dan tombol antarmuka. |
+| `js/world/maps.js` | Model map, identitas, validasi kontur, dan pasangan portal atomik. |
+| `js/world/portal.js` | Snap, editor ruas, kontak collision dan titik keluar. |
+| `js/world/session.js` | Snapshot sesi tab tanpa gambar bitmap. |
+| `js/world/project.js` | Validasi, ekspor/impor, dan migrasi format lama. |
+| `js/world/ui.js` | Daftar peta, graf sambungan, dan dialog shortcut/proyek. |
+| `js/main.js` | Integrasi modul, kamera, ukuran kanvas, dan lifecycle dunia. |
 
 ## Pengujian
 

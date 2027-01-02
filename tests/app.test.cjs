@@ -7,15 +7,15 @@ const {join} = require('node:path');
 const vm = require('node:vm');
 
 // Jalankan skrip sesuai urutan index.html dengan jam dan kanvas simulasi.
-function loadApp(width = 900, height = 600) {
+function loadApp(width = 900, height = 600, storage) {
   const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
   const html = read('index.html');
-  const events = {}, elements = {}, strokes = [], sprites = [], previews = [];
+  const events = {}, elements = {}, strokes = [], sprites = [], previews = [], downloads = [];
   let frame, idle, path, start, closed;
   const ctx = {
-    save() {}, restore() {}, translate(x,y) { this.center = [x,y]; this.flip = false; },
+    save() { this.savedAlpha=this.globalAlpha; }, restore() { this.globalAlpha=this.savedAlpha; }, translate(x,y) { this.center = [x,y]; this.flip = false; },
     scale(x) { this.flip = x < 0; },
-    drawImage(...args) { sprites.push({args,center:this.center,flip:this.flip,smooth:this.imageSmoothingEnabled}); },
+    drawImage(...args) { sprites.push({args,center:this.center,flip:this.flip,smooth:this.imageSmoothingEnabled,alpha:this.globalAlpha??1}); },
     setTransform() {}, fillRect() {}, closePath() { closed = start; }, fill() { assert.equal(path.length, 4, "Hanya sorotan petak yang boleh diisi"); },
     beginPath() { path = []; closed = null; },
     ellipse(...args) { path.push(args); },
@@ -28,9 +28,17 @@ function loadApp(width = 900, height = 600) {
     events[event] = e => { prev?.(e); fn(e); };
   };
   const makeElement = () => ({
-    children:[], style:{}, focus() { this.focused = true; },
+    children:[], style:{}, listeners:{}, open:false, focus() { this.focused = true; },
     append(...children) { this.children.push(...children); },
-    replaceChildren(...children) { this.children = children; }
+    replaceChildren(...children) { this.children = children; this.textContent=''; },
+    addEventListener(type,fn) { this.listeners[type]=fn; },
+    showModal() { this.open=true; },
+    close() { this.open=false; this.listeners.close?.(); },
+    click() { this.onclick?.(); }, remove() {},
+    setAttribute(name,value) { this[name]=value; },
+    getAttribute(name) { return this[name]; },
+    classList:{add(){},remove(){}},
+    getContext:()=>({fillRect(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){},stroke(){}})
   });
   for (const [, id] of html.matchAll(/ id="([^"]+)"/g)) {
     elements[id] = {
@@ -52,9 +60,10 @@ function loadApp(width = 900, height = 600) {
     drawImage(...args) { previews.push({args, smooth:this.imageSmoothingEnabled}); }
   })});
   const env = vm.createContext({
-    document: {getElementById: id => elements[id], addEventListener: listen,
-      createElement: tag => tag === 'canvas' ? ({getContext: () => ({fillRect() {}})}) : makeElement()},
-    window: {addEventListener: listen}, performance: {now: () => 1},
+    document: {getElementById: id => elements[id], addEventListener: listen,body:{appendChild(){}},
+      createElement: () => makeElement()},
+    Blob,URL:{createObjectURL:blob=>{downloads.push(blob);return 'blob:test';},revokeObjectURL(){}},
+    window: {addEventListener: listen,sessionStorage:storage}, performance: {now: () => 1},
     matchMedia: () => ({addEventListener() {}}), ResizeObserver: class { observe() {} },
     requestAnimationFrame(fn) { assert.ok(!frame); frame = fn; return 1; },
     setTimeout(fn) { idle = fn; return 1; }, clearTimeout() { idle = null; }
@@ -69,7 +78,7 @@ function loadApp(width = 900, height = 600) {
     next(time);
     return strokes.slice();
   }
-  return {elements, events, tick, sprites, previews, pending: () => Boolean(frame), idle: () => idle()};
+  return {elements, events, tick, sprites, previews,downloads, pending: () => Boolean(frame), idle: () => idle()};
 }
 
 test('zoom, pan tombol tengah dan reset kamera dengan klik tengah ganda', () => {
@@ -411,4 +420,172 @@ test('sprite 1× menggunakan ukuran asli dan radius elips mengikuti zoom manual'
   const followingEllipse = strokes.at(-1)[2][0];
   assert.ok(Math.abs(ellipse[2]-2*followingEllipse[2])<1e-6);
   assert.ok(Math.abs(ellipse[3]-2*followingEllipse[3])<1e-6);
+});
+
+const SESSION_KEY='kanvas.procedural.v1.project';
+function memoryStorage(initial) {
+  const items=new Map();
+  if(initial)items.set(SESSION_KEY,JSON.stringify(initial));
+  return {getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value),
+    snapshot:()=>JSON.parse(items.get(SESSION_KEY))};
+}
+const rect=(u,v)=>[[u,v],[u+6,v],[u+6,v+6],[u,v+6]];
+function fixture({links=[],ghost=false,following=false,player={u:3,v:3,facing:{x:0,y:1}}}={}) {
+  const a={id:'A',polygon:rect(0,0)},b={id:'B',polygon:rect(10,10)};
+  return {format:'kanvas-project',version:3,mode:'procedural-sprite',maps:[a,b],links,character:pixelAsset,
+    state:{polygon:a.polygon,mapId:'A',cropped:true,ghost,following,player,showFootprint:true,
+      animating:false,camera:{center:[3,3],zoom:1,preferredZoom:2}}};
+}
+function press(events,key,options={}) { events.keydown({key,preventDefault(){},...options}); }
+function screenOf(view,u,v) {
+  const [a,b]=view.center, z=view.zoom;
+  return [450+((u-v)-(a-b))*32*z,300+((u+v)-(a+b))*16*z];
+}
+function pointer(events,view,u,v) {
+  const [clientX,clientY]=screenOf(view,u,v);
+  events.pointerdown({button:0,pointerId:1,isPrimary:true,clientX,clientY,preventDefault(){},stopImmediatePropagation(){}});
+}
+
+test('capture, dialog daftar, graf dan pemulihan session menjaga map serta kamera',async()=>{
+  const storage=memoryStorage();
+  const {elements:e,tick,events,pending}=loadApp(900,600,storage);
+  e.polygon.onclick();await uploadCharacter(e,pixelAsset);tick(1);
+  press(events,'M',{shiftKey:true});
+  const first=storage.snapshot().state.mapId;
+  e.polygon.onclick();tick(2);e.saveMapBtn.onclick();
+  const second=storage.snapshot().state.mapId;
+  assert.notEqual(first,second);assert.equal(e.mapsCount.textContent,'2');
+  press(events,'m',{altKey:true});
+  assert.ok(e.mapDialog.open&&!e.mapGraph.hidden);
+  const stage=e.mapGraph.children[0];
+  assert.equal(stage.children.length,3); // canvas link, dua tombol peta
+  stage.children[2].onclick();
+  assert.equal(storage.snapshot().state.mapId,first);
+  assert.equal(storage.snapshot().state.cropped,true);
+  e.follow.onclick();e.ghostBtn.onclick();events.pagehide();
+  const saved=storage.snapshot();
+  assert.ok(saved.state.following&&saved.state.ghost);assert.deepEqual(saved.character,pixelAsset);
+  const restored=loadApp(900,600,storage);
+  restored.tick(1);
+  assert.equal(restored.elements.level.value,'100%');
+  assert.equal(restored.elements.ghostBtn['aria-pressed'],'true');
+  assert.equal(restored.elements.mapsCount.textContent,'2');
+  assert.equal(restored.sprites[0].alpha,0.48);
+  assert.ok(!restored.pending());
+  press(restored.events,'?');
+  assert.ok(restored.elements.shortcutDialog.open);
+  restored.elements.shortcutClose.onclick();
+  assert.ok(!restored.elements.shortcutDialog.open);
+});
+
+test('editor portal pilih dua ruas, berpindah peta, dan hapus pasangan melalui klik kanan',()=>{
+  const storage=memoryStorage(fixture());
+  const {elements:e,tick,events}=loadApp(900,600,storage);
+  tick(1);e.portalTool.onclick();assert.equal(e.portalTool['aria-pressed'],'true');
+  pointer(events,storage.snapshot().state.camera,6,3);
+  assert.ok(!e.portalConfirm.hidden);
+  e.portalConfirm.onclick();
+  assert.ok(e.mapDialog.open);
+  assert.equal(e.mapList.children.length,1);
+  e.mapList.children[0].children[0].onclick(); // map B
+  assert.equal(storage.snapshot().state.mapId,'B');
+  assert.equal(e.portalTool['aria-pressed'],'true');
+  pointer(events,storage.snapshot().state.camera,10,13);
+  e.portalConfirm.onclick();
+  const p=storage.snapshot();
+  assert.equal(p.links.length,1);
+  assert.deepEqual(p.links[0].a,{mapId:'A',segment:[6,2,6,4]});
+  assert.deepEqual(p.links[0].b,{mapId:'B',segment:[10,12,10,14]});
+  assert.equal(e.portalTool['aria-pressed'],'false');
+  tick(20);
+  const [clientX,clientY]=screenOf(p.state.camera,10,13);
+  events.contextmenu({clientX,clientY,preventDefault(){}});
+  assert.equal(storage.snapshot().links.length,0);
+});
+
+test('portal otomatis berpindah map saat lingkaran menyentuh ruas dan kamera follow tetap 100%',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link],following:true,player:{u:5.4,v:3,facing:{x:1,y:1}}}));
+  const {elements:e,tick,events,sprites,pending}=loadApp(900,600,storage);
+  tick(1);press(events,'s');press(events,'d');tick(101);
+  const p=storage.snapshot();
+  assert.equal(p.state.mapId,'B');
+  assert.ok(p.state.player.u>10.375&&p.state.player.u<10.625);
+  assert.equal(p.state.player.v,13);
+  assert.ok(p.state.following);
+  tick(117);
+  assert.equal(e.level.value,'100%');
+  assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300)<1e-6);
+  assert.ok(!pending());
+});
+
+test('ekspor proyek JSON, impor ulang, dan kegagalan impor tidak mengubah projek aktif',async()=>{
+  const original=fixture();
+  const storage=memoryStorage(original);
+  const {elements:e,tick,events,downloads}=loadApp(900,600,storage);
+  tick(1);press(events,'S',{shiftKey:true});
+  assert.equal(downloads.length,1);
+  const exported=JSON.parse(await downloads[0].text());
+  assert.equal(exported.version,3);assert.deepEqual(exported.character,pixelAsset);
+  const updated={...exported,character:{name:'Baru',palette:{x:'#abcdef'},rows:['x']}};
+  e.mapsBtn.onclick();
+  e.projectFile.files=[{text:async()=>JSON.stringify(updated)}];
+  await e.projectFile.onchange();
+  assert.equal(storage.snapshot().character.name,'Baru');
+  tick(10);e.inspect.onclick();
+  assert.equal(e.inspectName.textContent,'Baru');
+  const unchanged=storage.snapshot();
+  e.mapsBtn.onclick();
+  e.projectFile.files=[{text:async()=>JSON.stringify({...updated,maps:[{id:'rusak',polygon:[[0,0],[1,1]]}]})}];
+  await e.projectFile.onchange();
+  assert.ok(e.mapDialog.open);
+  assert.deepEqual(storage.snapshot(),unchanged);
+  assert.match(e.notice.textContent,/Peta tidak valid/);
+});
+
+test('membatalkan dialog tujuan tidak menyimpan portal sementara atau mengubah mode potong',()=>{
+  const storage=memoryStorage(fixture());
+  const {elements:e,tick,events}=loadApp(900,600,storage);
+  tick(1);
+  e.portalTool.onclick();
+  pointer(events,storage.snapshot().state.camera,6,3);
+  e.portalConfirm.onclick();
+  assert.ok(e.mapDialog.open);
+  press(events,'Escape');
+  e.mapClose.onclick();
+  events.keyup({key:'Escape'});
+  events.pagehide();
+  assert.equal(storage.snapshot().links.length,0);
+  assert.equal(storage.snapshot().state.mapId,'A');
+  assert.ok(storage.snapshot().state.cropped);
+  assert.equal(e.portalTool['aria-pressed'],'false');
+});
+
+test('Ghost di UI menembus tepi dan kembali pada posisi valid, shortcut tidak bergerak saat dialog terbuka',()=>{
+  const storage=memoryStorage(fixture({player:{u:5.5,v:3,facing:{x:1,y:1}}}));
+  const {elements:e,tick,events,sprites,pending}=loadApp(900,600,storage);
+  tick(1);press(events,'g');press(events,'s');press(events,'d');
+  tick(101);tick(201);events.pagehide();
+  assert.ok(storage.snapshot().state.player.u>6);
+  assert.equal(sprites[0].alpha,0.48);
+  press(events,'g');tick(220);events.pagehide();
+  assert.ok(storage.snapshot().state.player.u<6);
+  assert.equal(sprites[0].alpha,1);
+  press(events,'m');
+  press(events,'d');
+  assert.ok(e.mapDialog.open&&!pending());
+});
+
+test('portal berfungsi pada Ghost dan pulang arah sebaliknya setelah cooldown',()=>{
+  const link={id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}};
+  const storage=memoryStorage(fixture({links:[link],ghost:true,player:{u:5.6,v:3,facing:{x:1,y:1}}}));
+  const {elements:e,tick,events}=loadApp(900,600,storage);
+  tick(1);press(events,'s');press(events,'d');tick(101);
+  assert.equal(storage.snapshot().state.mapId,'B');
+  tick(117);
+  // Muat ulang setelah transisi; cooldown in-memory memang tidak disimpan.
+  const next=loadApp(900,600,storage);
+  next.tick(1);press(next.events,'w');press(next.events,'a');next.tick(101);
+  assert.equal(storage.snapshot().state.mapId,'A');
+  assert.equal(next.elements.ghostBtn['aria-pressed'],'true');
 });

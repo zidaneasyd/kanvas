@@ -63,3 +63,43 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #inspectSwatches { padding: 0; list-style: none; margin: 6px 0 0; max-height: 132px; overflow-y: auto }
 #inspectSwatches li { display: flex; align-items: center; gap: 7px; margin: 3px 0 }
 .swatch { display: inline-block; width: 14px; height: 14px; flex: 0 0 14px; border: 1px solid #555; box-sizing: border-box }
+
+#worldTools { position:fixed; top:calc(40px + env(safe-area-inset-top)); left:calc(4px + env(safe-area-inset-left)); display:grid; gap:2px; z-index:1 }
+#worldTools button { position:relative }
+#worldTools button[aria-pressed=true] { color:#70bdff }
+#mapsCount { position:absolute; right:0; top:0; background:#2684ff; color:white; border-radius:8px; font:9px/14px system-ui; min-width:14px; text-align:center }
+#portalHint { position:fixed; z-index:3; bottom:calc(42px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:8px; max-width:calc(100vw - 24px); padding:8px;
+  border-radius:6px; background:#222; color:#dedede; font:12px system-ui }
+#portalHint button, .world-action-row button { display:inline-block; width:auto; height:auto; min-height:28px; padding:5px 9px; border-radius:4px; background:#333; white-space:nowrap }
+#portalConfirm { color:#70bdff }
+#portalFlash { position:fixed; inset:0; pointer-events:none; background:#121212; opacity:0; z-index:4 }
+#portalFlash.flash { animation:portal-fade 360ms ease-out }
+@keyframes portal-fade { from { opacity:.85 } to { opacity:0 } }
+@media (prefers-reduced-motion:reduce) { #portalFlash.flash { animation:none } }
+#mapDialog,#shortcutDialog { width:min(620px,calc(100vw - 28px)); max-height:calc(100dvh - 40px); box-sizing:border-box; padding:0; border:0; border-radius:9px; background:#1c1c1e; color:#ddd; font:13px/1.5 system-ui; overflow:auto }
+#mapDialog::backdrop,#shortcutDialog::backdrop { background:#0009 }
+.world-dialog-content { padding:16px }
+.world-dialog-content header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px }
+.world-dialog-content h2 { margin:0; font-size:16px }
+.world-dialog-content header button { font-size:22px }
+.world-action-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px }
+.world-action-row button[aria-pressed=true] { color:#70bdff }
+.map-row { display:flex; border-top:1px solid #343434; align-items:center; padding:6px 0; gap:4px }
+.map-card { display:flex; flex:1; width:auto; height:auto; min-width:0; gap:10px; justify-content:flex-start; text-align:left; padding:4px; border-radius:5px }
+.map-card:hover,.map-node:hover { background:#2e2e32 }
+.map-card strong,.map-card small,.map-node strong,.map-node small { display:block; overflow-wrap:anywhere }
+.map-card small,.map-node small { color:#9fa4ab; font-size:11px }
+.map-thumb { flex:0 0 96px; width:96px; height:60px; background:#141414; border-radius:3px }
+.map-delete { font-size:20px; flex:0 0 32px }
+#mapGraph { overflow:auto; max-height:65vh }
+.map-graph-stage { position:relative; margin:auto }
+.map-graph-stage>canvas { position:absolute; inset:0; pointer-events:none }
+.map-node { background:#27272b; position:absolute; display:flex; flex-direction:column; width:128px; height:90px; gap:2px; align-items:center; border-radius:5px; padding:3px; border:1px solid #444; font-size:10px }
+.map-node .map-thumb { width:80px; height:46px; flex:0 0 46px }
+.map-node span { min-width:0; line-height:1.2 }
+.shortcut-list { display:grid; grid-template-columns:minmax(90px,38%) 1fr; gap:8px; margin:0 }
+.shortcut-list dt { color:#70bdff; font-variant-numeric:tabular-nums }
+.shortcut-list dd { margin:0 }
+
+#mapError { color:#ffabab; margin:8px 0; overflow-wrap:anywhere }

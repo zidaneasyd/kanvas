@@ -24,6 +24,7 @@ function drawCharacter(ctx, camera, pose, showFootprint) {
   if (showFootprint) drawFootprint(ctx,camera,pose);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
+  if (pose.ghost) ctx.globalAlpha = 0.48;
   ctx.translate(x,y);
   if (facing.x < 0) ctx.scale(-1,1);
   ctx.drawImage(image, -footX*scale, -footY*scale, image.width*scale, image.height*scale);

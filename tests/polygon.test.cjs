@@ -30,7 +30,7 @@ test('hasil yang sama dengan poligon sebelumnya diacak ulang', () => {
   assert.notEqual(JSON.stringify(first), JSON.stringify(next));
 });
 
-test('poligon mengikuti grid tanpa persilangan dan dibatasi 64 × 64 petak', () => {
+test('poligon mengikuti grid tanpa persilangan dan dibatasi 98 × 98 petak', () => {
   const {random, area} = loadPolygon();
   const center = [-13.2, 27.7];
   for (let n = 0; n < 500; n++) {
@@ -39,7 +39,7 @@ test('poligon mengikuti grid tanpa persilangan dan dibatasi 64 × 64 petak', () 
     for (const axis of [0, 1]) {
       const values = points.map(p => p[axis]);
       const min = Math.min(...values), max = Math.max(...values);
-      assert.ok(max - min <= 64);
+      assert.ok(max - min <= 98);
       assert.equal(Math.round((min + max) / 2), Math.round(center[axis]));
     }
 
@@ -57,7 +57,7 @@ test('poligon mengikuti grid tanpa persilangan dan dibatasi 64 × 64 petak', () 
         v += Math.sign(y - v);
       }
     }
-    assert.ok(area(points) > 0 && area(points) <= 4096);
+    assert.ok(area(points) > 0 && area(points) <= 9604);
   }
 });
 
@@ -87,7 +87,7 @@ test('variasi tapak desa dan kota memiliki jalan keluar pada sisi berlawanan', (
     if (coverage > 0.45) dense = true;
     if (coverage < 0.3) sparse = true;
   }
-  assert.deepEqual(maxima, [64, 64]);
+  assert.deepEqual(maxima, [98, 98]);
   assert.ok(elongated && dense && sparse);
 });
 

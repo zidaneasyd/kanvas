@@ -1,0 +1,120 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {join}=require('node:path');
+const files=['polygon.js','character/collision.js','character/controller.js','character/analysis.js','character/asset.js','world/maps.js','world/portal.js','world/project.js','world/session.js'];
+const {WorldMaps:Maps,WorldPortal:Portal,WorldProject:Project,CharacterCollision:Collision,createCharacterController:controller,Polygon,createWorldSession}=vm.runInNewContext(
+  files.map(f=>fs.readFileSync(join(__dirname,'../js',f),'utf8')).join('\n')+
+  '\n({WorldMaps,WorldPortal,WorldProject,CharacterCollision,createCharacterController,Polygon,createWorldSession})',
+  {document:{createElement:()=>({getContext:()=>({fillRect(){}})})}});
+const box=(u,v,w=6,h=6)=>[[u,v],[u+w,v],[u+w,v+h],[u,v+h]];
+const plain=o=>JSON.parse(JSON.stringify(o));
+
+test('kontur impor ditolak jika menyilang, terlalu luas atau menyentuh diri',()=>{
+  assert.ok(Maps.validContour(box(-4,5,98,98)));
+  assert.ok(!Maps.validContour(box(0,0,99,98)));
+  assert.ok(!Maps.validContour([[0,0],[4,0],[4,4],[2,4],[2,-1],[0,-1]]));
+  assert.ok(!Maps.validContour([[0,0],[2,0],[2,2],[4,2],[4,4],[2,4],[2,2],[0,2]]));
+  assert.ok(!Maps.validContour([[0,0],[1,1],[2,0],[0,-1]]));
+});
+
+test('capture peta tidak menggandakan bentuk dengan putaran titik berbeda, dan hapus peta membersihkan portal',()=>{
+  const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
+  assert.equal(w.capture(box(0,0).reverse()).id,a.id);
+  assert.equal(w.all().length,2);
+  const p=w.link({mapId:a.id,segment:[6,2,6,4]},{mapId:b.id,segment:[10,12,10,14]});
+  assert.equal(w.portals(a.id)[0].destination.mapId,b.id);
+  assert.equal(w.portals(b.id)[0].destination.mapId,a.id);
+  assert.equal(w.portals(b.id)[0].id,p.id);
+  assert.throws(()=>w.link({mapId:a.id,segment:[6,1,6,3]},{mapId:b.id,segment:[16,12,16,14]}),/bertumpuk/);
+  assert.throws(()=>w.link({mapId:a.id,segment:[5,1,5,3]},{mapId:b.id,segment:[16,12,16,14]}),/kontur/);
+  assert.throws(()=>w.link({mapId:a.id,segment:[0,2,0,4]},{mapId:a.id,segment:[0,4,0,6]}),/berbeda/);
+  const snapshot=w.snapshot();
+  w.remove(b.id);assert.equal(w.portals(a.id).length,0);
+  w.replace(snapshot);assert.deepEqual(plain(w.snapshot()),plain(snapshot));
+  w.unlink(p.id);assert.equal(w.portals(a.id).length,0);assert.equal(w.portals(b.id).length,0);
+});
+
+test('replace store gagal secara atomik pada link yatim atau kontur salah',()=>{
+  const w=Maps.createStore(),a=w.capture(box(0,0)),original=w.snapshot();
+  assert.throws(()=>w.replace({maps:original.maps,links:[{id:'bad',a:{mapId:a.id,segment:[0,1,0,3]},b:{mapId:'missing',segment:[0,1,0,3]}}]}));
+  assert.deepEqual(plain(w.snapshot()),plain(original));
+  assert.throws(()=>w.replace({maps:[...original.maps,{...original.maps[0],id:'copy'}],links:[]}));
+  assert.deepEqual(plain(w.snapshot()),plain(original));
+});
+
+test('portal menyentuh lingkaran dari arah dalam, Ghost dapat melintasi, dan spawn tetap muat di lorong satu petak',()=>{
+  const points=box(0,0,6,1),contains=Polygon.interiorGrid(points).contains;
+  const p={segment:[2,0,4,0]};
+  const pose={u:3,v:Collision.radius,intent:{du:0,dv:-1}};
+  assert.ok(Portal.touches(pose,p,contains));
+  assert.ok(!Portal.touches({...pose,intent:{du:0,dv:1}},p,contains));
+  assert.ok(!Portal.touches({...pose,u:2.1},p,contains));
+  assert.ok(!Portal.touches({...pose,intent:null},p,contains));
+  assert.ok(Portal.touches({...pose,v:-0.6,ghost:true},p,contains,{u:3,v:0.5}));
+  const spawn=Portal.entry(p.segment,contains);
+  assert.ok(Collision.canOccupy(spawn,contains));assert.ok(spawn.v>Collision.radius+0.03);
+  assert.deepEqual(plain(spawn.facing),{x:-1,y:1});
+});
+
+test('portal snap dari koordinat layar dan ruas selalu sejajar kontur',()=>{
+  const camera={screen:(u,v)=>[(u-v)*32,(u+v)*16]};
+  const points=box(0,0);
+  const snap=Portal.snap(camera,points,camera.screen(2,0));
+  assert.deepEqual(plain(snap.edge),[0,0,6,0]);
+  const seg=Maps.segmentAt(snap.edge,snap.point);
+  assert.deepEqual(plain(seg),[1,0,3,0]);
+  assert.ok(Maps.validSegment(seg,points));
+  assert.equal(Portal.snap(camera,points,[10000,10000]),null);
+});
+
+test('Ghost bebas menembus dan dikembalikan ke petak terdekat saat dimatikan',()=>{
+  const map=box(0,0,2,2),contains=Polygon.interiorGrid(map).contains,p=controller(()=>{});
+  p.setMap(map,contains);p.setAppearance({});
+  p.setGhost(true);
+  p.restore({u:1.5,v:1.5,facing:{x:1,y:1}});
+  p.keyChange('s',true,0);
+  for(let i=1;i<=12;i++)p.update(i*100);
+  const outside=p.snapshot();
+  assert.ok(outside.u>2 && outside.v>2);
+  p.setGhost(false);
+  assert.deepEqual(plain(p.snapshot()),{u:1.5,v:1.5,facing:{x:0,y:1}});
+  assert.ok(Collision.canOccupy(p.snapshot(),contains));
+  p.restore({u:2,v:0.2,facing:{x:1,y:1}});
+  assert.ok(Collision.canOccupy(p.snapshot(),contains));
+});
+
+const asset={name:'Karakter',palette:{x:'#112233'},rows:['.x.','xxx','x.x']};
+function projectState(a) {
+  return {polygon:a.polygon,mapId:a.id,following:true,ghost:false,cropped:true,
+    camera:{center:[1,2],zoom:0.75,preferredZoom:2},player:{u:1.5,v:1.5,facing:{x:0,y:1}},
+    animating:false,showFootprint:true};
+}
+test('roundtrip projek v3 menyimpan JSON asli, peta dan pasangan portal tanpa gambar bitmap',()=>{
+  const w=Maps.createStore(),a=w.capture(box(0,0)),b=w.capture(box(10,10));
+  w.link({mapId:a.id,segment:[0,2,0,4]},{mapId:b.id,segment:[10,12,10,14]});
+  const raw=Project.build(w,projectState(a),asset);
+  const p=Project.parse(JSON.parse(JSON.stringify(raw)));
+  assert.deepEqual(plain(p.world.snapshot()),plain(w.snapshot()));
+  assert.deepEqual(plain(p.raw),asset);
+  assert.equal(p.asset.image.width,3);
+  assert.equal(p.asset.analysis.pixelCount,6);
+  assert.equal(p.state.camera.zoom,0.75);
+  assert.equal(Object.hasOwn(raw,'assets'),false);
+  assert.throws(()=>Project.parse({...raw,character:{...asset,rows:['?']}}),/tanpa warna/);
+  assert.throws(()=>Project.parse({...raw,state:{...raw.state,mapId:b.id}}),/tidak cocok/);
+});
+
+test('migrasi projek sprite v2 hanya membawa peta dan portal resiprokal, tidak membawa gambar',()=>{
+  const a={id:'A',polygon:box(0,0),portals:[{id:'a',targetMapId:'B',targetPortalId:'b',u1:6,v1:2,u2:6,v2:4}]};
+  const b={id:'B',polygon:box(10,10),portals:[{id:'b',targetMapId:'A',targetPortalId:'a',u1:10,v1:12,u2:10,v2:14}]};
+  const parsed=Project.parse({format:'kanvas-project',version:2,maps:[a,b],
+    state:{polygon:a.polygon,mapId:'A',cropped:true,camera:{center:[3,3],zoom:1}},
+    assets:{idle:'data:image/png;base64,xxx'},targetAssets:['x']});
+  assert.ok(parsed.legacy);
+  assert.equal(parsed.raw,null);assert.equal(parsed.asset,null);
+  assert.equal(parsed.world.all().length,2);assert.equal(parsed.world.allLinks().length,1);
+  assert.equal(parsed.world.portals('A')[0].destination.mapId,'B');
+});

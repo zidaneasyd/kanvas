@@ -3,7 +3,7 @@
 function createCamera(canvas, onChange) {
   const DEFAULT_ZOOM = 2;
   const FOLLOW_ZOOM = 1;
-  const MIN_ZOOM = 0.05;
+  const MIN_ZOOM = 0.04;
   const MAX_ZOOM = 4;
   let width, height, ox, oy, zoom = DEFAULT_ZOOM;
   let preferredZoom = DEFAULT_ZOOM;
@@ -270,7 +270,9 @@ function createCamera(canvas, onChange) {
   }, {passive:false});
 
   window.addEventListener('keydown', e => {
-    if (e.key !== '0' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== '0' || e.ctrlKey || e.metaKey || e.altKey ||
+        document.querySelector?.('dialog[open]') || e.target?.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
     resetView();
   });
 
@@ -310,8 +312,30 @@ function createCamera(canvas, onChange) {
     refresh(true);
   }
 
+  function snapshot() {
+    const view=manualView||{center:world(width/2,height/2),zoom};
+    return {center:view.center.slice(),zoom:view.zoom,preferredZoom};
+  }
+  function restore(view) {
+    if(!Array.isArray(view?.center)||view.center.length!==2||
+        !view.center.every(n=>Number.isFinite(n)&&Math.abs(n)<1e7)||
+        !Number.isFinite(view.zoom)||view.zoom<MIN_ZOOM||view.zoom>MAX_ZOOM) return;
+    if(manualView)setFollow(false);
+    zoom=view.zoom;
+    preferredZoom=Number.isFinite(view.preferredZoom)?
+      Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,view.preferredZoom)):zoom;
+    centerOn(...view.center);
+    updateZoom();
+    refresh(true);
+  }
+  function focus(u,v) {
+    if(manualView) return;
+    centerOn(u,v);
+    refresh(true);
+  }
+
   return {
-    screen, world, resize, fit, setLimits, setFollow, track,
+    snapshot,restore,focus, screen, world, resize, fit, setLimits, setFollow, track,
     get width() { return width; },
     get height() { return height; },
     followZoom: FOLLOW_ZOOM,

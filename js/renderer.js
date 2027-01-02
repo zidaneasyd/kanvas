@@ -7,6 +7,13 @@ function createRenderer(ctx, camera, fps, render) {
   const gridColor = '#3b3b3b';
   const player = createCharacterController(requestDraw);
   let grid = null, cutGrid = null, showFootprint = false;
+  let portals=[], preview=null, hover=null, onPose=null;
+
+  function setPortals(next) { portals=next||[];requestDraw(); }
+  function setPortalPreview(next, edge=null) { preview=next;hover=edge;requestDraw(); }
+  function setPoseListener(fn) { onPose=fn; }
+  function contains(u,v) { return Boolean(grid?.contains(u,v)); }
+
 
   function setFootprint(active) {
     showFootprint = active;
@@ -42,9 +49,10 @@ function createRenderer(ctx, camera, fps, render) {
 
   function setPolygon(points) {
     polygon = points;
-    grid = Polygon.interiorGrid(points);
+    grid = points ? Polygon.interiorGrid(points) : null;
     if (cutGrid) cutGrid = grid;
-    player.setMap(points, grid.contains);
+    tile=null;portals=[];preview=null;hover=null;
+    player.setMap(points, contains);
   }
 
   // Gabungkan semua perubahan sebelum layar diperbarui dalam satu frame.
@@ -141,9 +149,27 @@ function createRenderer(ctx, camera, fps, render) {
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    if (polygon) {
+      function trace(seg,color) {
+        ctx.beginPath();
+        ctx.moveTo(...screen(seg[0],seg[1]));
+        ctx.lineTo(...screen(seg[2],seg[3]));
+        ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
+      }
+      if(hover&&!preview) trace(hover,'#568bbf');
+      for(const p of portals) trace(p.segment,'#2684ff');
+      if(preview) {
+        trace(preview,'#70bdff');
+        for(const [u,v] of [[preview[0],preview[1]],[preview[2],preview[3]]]) {
+          const [x,y]=screen(u,v);
+          ctx.fillStyle='#70bdff';ctx.fillRect(x-3,y-3,6,6);
+        }
+      }
+    }
     if (pose) drawCharacter(ctx, camera, pose, showFootprint);
     if (!cutGrid) updateStats(time, performance.now() - start);
+    if (pose && onPose) onPose(pose,time);
   }
 
-  return {player, setFootprint, requestDraw, setAnimating, setTile, setPolygon, setCut};
+  return {player, contains, setPortals, setPortalPreview, setPoseListener, setFootprint, requestDraw, setAnimating, setTile, setPolygon, setCut};
 }

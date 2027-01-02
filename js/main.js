@@ -1,156 +1,303 @@
 'use strict';
 
 (() => {
-  const canvas = document.getElementById('kanvas');
-  const ctx = canvas.getContext('2d', {alpha: false});
-  const camera = createCamera(canvas, (tile, changed) => renderer.setTile(tile, changed));
-  const renderer = createRenderer(ctx, camera, document.getElementById('fps'), document.getElementById('render'));
+  const byId=id=>document.getElementById(id);
+  const canvas=byId('kanvas'), ctx=canvas.getContext('2d',{alpha:false});
+  let session=null, applying=false;
+  function changed() { if(!applying) session?.schedule(); }
+  const camera=createCamera(canvas,(tile,cameraChanged)=>{
+    renderer.setTile(tile,cameraChanged);
+    if(cameraChanged)changed();
+  });
+  const renderer=createRenderer(ctx,camera,byId('fps'),byId('render'));
+  const {player}=renderer;
 
   let density;
   function resize() {
-    const {width, height} = canvas.getBoundingClientRect();
-    const ratio = window.devicePixelRatio || 1;
-    if (width === camera.width && height === camera.height && ratio === density) return;
-    density = ratio;
-    canvas.width = Math.round(width * density);
-    canvas.height = Math.round(height * density);
-    ctx.setTransform(density, 0, 0, density, 0, 0);
-    camera.resize(width, height);
+    const {width,height}=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1;
+    if(width===camera.width&&height===camera.height&&ratio===density)return;
+    density=ratio;canvas.width=Math.round(width*density);canvas.height=Math.round(height*density);
+    ctx.setTransform(density,0,0,density,0,0);camera.resize(width,height);
   }
-
   function watchDensity() {
     resize();
-    matchMedia('(resolution: ' + density + 'dppx)').addEventListener('change', watchDensity, {once:true});
+    matchMedia('(resolution: '+density+'dppx)').addEventListener('change',watchDensity,{once:true});
   }
   watchDensity();
   new ResizeObserver(resize).observe(canvas);
 
-  const tools = document.getElementById('tools');
-  const cut = document.getElementById('cut');
-  const back = document.getElementById('back');
-  const editing = ['cut', 'polygon', 'run', 'animate', 'fps', 'render'].map(id => document.getElementById(id));
-  let polygon = null;
-  const {player} = renderer;
-  const follow = document.getElementById('follow');
-  const footprint = document.getElementById('footprint');
-  const followLabel = 'Ikuti karakter pada zoom ' + Math.round(camera.followZoom * 100) + '%';
-  follow.setAttribute('aria-label', followLabel);
-  let following = false;
-  function updateControls() {
-    follow.disabled = footprint.disabled = !player.ready;
-    if (!player.ready) following = false;
-    follow.setAttribute('aria-pressed', String(following));
-    follow.title = following ? 'Kembali ke kamera manual (C)' : followLabel + ' (C)';
-    camera.setFollow(following);
-  }
-  follow.onclick = () => {
-    if (!player.ready) return;
-    following = !following;
-    updateControls();
-  };
-  footprint.onclick = () => {
-    const enabled = footprint.getAttribute('aria-pressed') !== 'true';
-    footprint.setAttribute('aria-pressed', String(enabled));
-    renderer.setFootprint(enabled);
-  };
-  bindCharacterControls(player, follow.onclick, footprint.onclick);
-  updateControls();
+  const tools=byId('tools'),cut=byId('cut'),back=byId('back');
+  const editing=['cut','polygon','run','animate','fps','render'].map(byId);
+  const follow=byId('follow'),footprint=byId('footprint'),ghost=byId('ghostBtn'),animation=byId('animate');
+  const followLabel='Ikuti karakter pada zoom '+Math.round(camera.followZoom*100)+'%';
+  follow.setAttribute('aria-label',followLabel);
+  let world=WorldMaps.createStore(),polygon=null,activeMapId=null,rawCharacter=null;
+  let following=false,cropped=false,showFootprint=false,animating=false;
+  let anchor,fittedCenter,worldUI=null,portalEditor=null;
+  let previousPose=null,cooldown=0;
 
-  const upload = document.getElementById('upload');
-  const inspector = createCharacterInspector(document.getElementById('inspect'),
-    document.getElementById('spriteInspector'), document.getElementById('inspectPreview'),
-    Object.fromEntries(['name','dimensions','bounds','pixels','center','centroid','foot','silhouette',
-      'anatomy','regions','palette','swatches','close'].map(key =>
-      [key, document.getElementById('inspect' + key[0].toUpperCase() + key.slice(1))])));
-  const fileInput = document.getElementById('characterFile');
-  upload.onclick = () => {
-    player.stop();
-    fileInput.click();
-  };
-  fileInput.onchange = async () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    fileInput.value = '';
-    upload.disabled = true;
-    try {
-      const asset = readCharacterAsset(JSON.parse(await file.text()));
-      player.setAppearance(asset);
-      inspector.setAsset(asset);
-      updateControls();
-      const label = asset.name + ' · ' + asset.image.width + ' × ' + asset.image.height + ' px';
-      upload.title = 'Ganti karakter · ' + label;
-      notify(label + (player.ready ? ' · WASD / panah · C untuk kamera' : ' · Buat poligon untuk bermain'));
-    } catch (error) {
-      notify(error instanceof SyntaxError ? 'Berkas JSON tidak valid.' : error.message);
-    } finally {
-      upload.disabled = false;
-    }
-  };
-
-  let anchor, fittedCenter;
-  document.getElementById('polygon').onclick = () => {
-    if (following) camera.setFollow(false);
-    const center = camera.world(camera.width / 2, camera.height / 2);
-    // Mengacak ulang di lokasi yang sama tidak boleh menggeser poligon sedikit demi sedikit.
-    if (!fittedCenter || center.some((v, i) => Math.abs(v - fittedCenter[i]) > 1e-6)) {
-      anchor = center;
-    }
-    polygon = Polygon.random(anchor, polygon);
-    camera.fit(polygon);
-    fittedCenter = camera.world(camera.width / 2, camera.height / 2);
-    document.getElementById('area').textContent = 'Luas ' + Polygon.area(polygon) + ' petak';
-    renderer.setPolygon(polygon);
-    updateControls();
-    cut.hidden = false;
-  };
-
-  let cropped = false;
-  function setCut(active) {
-    if (!polygon || active === cropped) return;
-    cropped = active;
-    for (const control of editing) control.hidden = active;
-    back.hidden = !active;
-    tools.setAttribute('data-cut', String(active));
-    renderer.setCut(active);
-    camera.setLimits(active ? polygon : null);
-  }
-  cut.onclick = () => setCut(true);
-  function restoreGrid() {
-    setCut(false);
-  }
-  back.onclick = restoreGrid;
-  document.addEventListener('keyup', e => {
-    if (e.key === 'Escape') restoreGrid();
-  });
-  canvas.addEventListener('dblclick', restoreGrid);
-
-  const animation = document.getElementById('animate');
-  animation.onclick = () => {
-    const active = animation.getAttribute('aria-pressed') !== 'true';
-    animation.setAttribute('aria-pressed', String(active));
-    animation.title = active ? 'Kembali ke mode sesuai kebutuhan' : 'Aktifkan animasi berkelanjutan';
-    renderer.setAnimating(active);
-  };
-
-  const fullscreen = document.getElementById('fullscreen');
-  const notice = document.getElementById('notice');
+  const notice=byId('notice');
   let noticeTimer;
   function notify(message) {
     clearTimeout(noticeTimer);
-    notice.textContent = message;
-    noticeTimer = setTimeout(() => { notice.textContent = ''; }, 3500);
+    notice.textContent=message;
+    noticeTimer=setTimeout(()=>{notice.textContent='';},3500);
   }
-  fullscreen.onclick = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
-    } catch {
-      notify('Layar penuh tidak tersedia di peramban ini.');
-    }
+  function updateControls() {
+    follow.disabled=footprint.disabled=ghost.disabled=!player.ready;
+    if(!player.ready)following=false;
+    follow.setAttribute('aria-pressed',String(following));
+    follow.title=following?'Kembali ke kamera manual (C)':followLabel+' (C)';
+    camera.setFollow(following);
+    ghost.setAttribute('aria-pressed',String(player.ghost));
+    byId('portalTool').disabled=!polygon;
+    worldUI?.refresh();
+  }
+  function setFootprint(active) {
+    showFootprint=Boolean(active);
+    footprint.setAttribute('aria-pressed',String(showFootprint));
+    renderer.setFootprint(showFootprint);changed();
+  }
+  follow.onclick=()=>{
+    if(!player.ready)return;
+    following=!following;updateControls();changed();
   };
-  document.addEventListener('fullscreenchange', () => {
-    const active = Boolean(document.fullscreenElement);
-    fullscreen.setAttribute('aria-pressed', String(active));
-    fullscreen.title = active ? 'Keluar dari layar penuh' : 'Layar penuh';
+  footprint.onclick=()=>{if(player.ready)setFootprint(!showFootprint);};
+  ghost.onclick=()=>{
+    if(!player.ready)return;
+    player.setGhost(!player.ghost);
+    updateControls();changed();
+    notify(player.ghost?'Ghost aktif. Collision dilewati.':'Ghost nonaktif. Collision kembali aktif.');
+  };
+  bindCharacterControls(player,follow.onclick,footprint.onclick,()=>Boolean(worldUI?.blocked||portalEditor?.active));
+  function setAnimating(active) {
+    animating=Boolean(active);
+    animation.setAttribute('aria-pressed',String(animating));
+    animation.title=animating?'Kembali ke mode sesuai kebutuhan':'Aktifkan animasi berkelanjutan';
+    renderer.setAnimating(animating);changed();
+  }
+  animation.onclick=()=>setAnimating(!animating);
+
+  const upload=byId('upload');
+  const inspector=createCharacterInspector(byId('inspect'),byId('spriteInspector'),byId('inspectPreview'),
+    Object.fromEntries(['name','dimensions','bounds','pixels','center','centroid','foot','silhouette',
+      'anatomy','regions','palette','swatches','close'].map(key=>[key,byId('inspect'+key[0].toUpperCase()+key.slice(1))])));
+  function applyCharacter(raw,asset) {
+    rawCharacter=raw;
+    player.setAppearance(asset);inspector.setAsset(asset);
+    upload.title=asset?'Ganti karakter · '+asset.name:'Unggah karakter JSON';
+    updateControls();
+  }
+  const fileInput=byId('characterFile');
+  upload.onclick=()=>{player.stop();fileInput.click();};
+  fileInput.onchange=async()=>{
+    const file=fileInput.files[0];if(!file)return;
+    fileInput.value='';upload.disabled=true;
+    try{
+      const raw=JSON.parse(await file.text()),asset=readCharacterAsset(raw);
+      applyCharacter(raw,asset);session?.save();
+      notify(asset.name+' · '+asset.image.width+' × '+asset.image.height+' px'+
+        (player.ready?' · WASD / panah · C untuk kamera':' · Buat poligon untuk bermain'));
+    }catch(error){notify(error instanceof SyntaxError?'Berkas JSON tidak valid.':error.message);}
+    finally{upload.disabled=false;}
+  };
+
+  function syncPortals() {
+    renderer.setPortals(world.portals(activeMapId));
+    worldUI?.refresh();changed();
+  }
+  function setCut(active,force=false) {
+    active=Boolean(active&&polygon);
+    if(!force&&active===cropped)return;
+    cropped=active;
+    for(const control of editing)control.hidden=active;
+    cut.hidden=!polygon||active;
+    back.hidden=!active;
+    tools.setAttribute('data-cut',String(active));
+    renderer.setCut(active);
+    camera.setLimits(active?polygon:null);
+    changed();
+  }
+  cut.onclick=()=>setCut(true);
+  function restoreGrid() {
+    if(portalEditor?.active)portalEditor.stop();
+    else setCut(false);
+  }
+  back.onclick=restoreGrid;
+  let dialogEscape=false;
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&worldUI?.blocked)dialogEscape=true;
+  });
+  document.addEventListener('keyup',e=>{
+    if(e.key!=='Escape')return;
+    if(dialogEscape){dialogEscape=false;return;}
+    if(!worldUI?.blocked&&!e.target?.closest?.('dialog'))restoreGrid();
+  });
+  canvas.addEventListener('dblclick',()=>{if(!portalEditor?.active)restoreGrid();});
+
+  // Satu pintu masuk untuk map acak, recall, portal, dan pemulihan projek.
+  function installMap(points,{id=null,cutMode=false,entry=null}={}) {
+    if(following)camera.setFollow(false);
+    camera.setLimits(null);
+    polygon=points;activeMapId=id;
+    renderer.setPolygon(points);
+    previousPose=null;
+    if(points) {
+      camera.fit(points);
+      fittedCenter=camera.world(camera.width/2,camera.height/2);
+      anchor=fittedCenter.slice();
+      byId('area').textContent='Luas '+Polygon.area(points)+' petak';
+    } else {
+      anchor=fittedCenter=null;
+      byId('area').textContent='';
+    }
+    setCut(cutMode,true);
+    if(entry)player.restore(entry);
+    syncPortals();
+    updateControls();
+    changed();
+  }
+  byId('polygon').onclick=()=>{
+    portalEditor?.stop();
+    if(following)camera.setFollow(false);
+    const center=camera.world(camera.width/2,camera.height/2);
+    if(!fittedCenter||center.some((v,i)=>Math.abs(v-fittedCenter[i])>1e-6))anchor=center;
+    // Pertahankan anchor asli antara pengacakan.
+    const generationAnchor=anchor||center;
+    installMap(Polygon.random(generationAnchor,polygon));
+    anchor=generationAnchor;
+  };
+  function capture(silent=false) {
+    if(!polygon){if(!silent)notify('Buat peta terlebih dahulu.');return null;}
+    try {
+      const record=world.capture(polygon);
+      activeMapId=record.id;
+      syncPortals();session?.save();
+      if(!silent)notify(record.id+' disimpan.');
+      return record;
+    } catch(error){notify(error.message);return null;}
+  }
+  function loadMap(id,keepEditor=false,entry=null) {
+    const record=world.get(id);if(!record)return false;
+    if(!keepEditor)portalEditor?.stop();
+    installMap(record.polygon.map(p=>p.slice()),{id,cutMode:true,entry});
+    session?.save();
+    return true;
+  }
+  function removeMap(id) {
+    portalEditor?.stop();world.remove(id);
+    if(activeMapId===id)activeMapId=null;
+    syncPortals();session?.save();notify('Peta dan pasangan portal terkait dihapus.');
+  }
+
+  function snapshot() {
+    return WorldProject.build(world,{
+      polygon,mapId:activeMapId,cropped,following,ghost:player.ghost,
+      camera:camera.snapshot(),player:player.snapshot(),showFootprint,animating
+    },rawCharacter);
+  }
+  function exportProject() {
+    try {
+      const payload=JSON.stringify(snapshot(),null,2);
+      const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));
+      const a=document.createElement('a');
+      a.href=url;a.download='kanvas-procedural-'+(activeMapId||'project')+'.json';
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      notify('Projek JSON diekspor.');
+    }catch(error){notify('Ekspor gagal: '+error.message);}
+  }
+  function applyProject(parsed) {
+    applying=true;
+    try {
+      portalEditor?.stop();player.stop();
+      if(following)camera.setFollow(false);
+      following=false;world=parsed.world;
+      const s=parsed.state;
+      if(!parsed.legacy)applyCharacter(parsed.raw,parsed.asset);
+      player.setGhost(Boolean(s.ghost));
+      installMap(s.polygon?s.polygon.map(p=>p.slice()):null,{id:s.mapId||null,cutMode:s.cropped,entry:s.player});
+      if(s.camera)camera.restore(s.camera);
+      setFootprint(s.showFootprint===true);
+      setAnimating(s.animating===true);
+      following=Boolean(s.following&&player.ready);
+      updateControls();
+      previousPose=null;cooldown=0;
+    }finally{applying=false;}
+    session?.save();
+  }
+  async function importProject(file) {
+    const parsed=WorldProject.parse(JSON.parse(await file.text()));
+    applyProject(parsed);
+    notify(parsed.legacy?'Peta dan portal projek lama diimpor. Aset gambar tidak disalin.':'Projek prosedural diimpor.');
+  }
+
+  worldUI=createWorldUI({
+    getStore:()=>world,getActiveId:()=>activeMapId,hasMap:()=>Boolean(polygon),
+    capture:()=>capture(),recall:id=>{if(loadMap(id))notify(id+' dimuat.');},remove:removeMap,
+    exportProject,importProject,stopPlayer:player.stop,notify
+  });
+  portalEditor=createPortalEditor({canvas,camera,renderer,
+    getPolygon:()=>polygon,getMapId:()=>activeMapId,ensureMap:()=>capture(true),getStore:()=>world,
+    openDestination:(exclude,select,cancel)=>worldUI.choose(exclude,select,cancel),
+    loadMap:(id,keep)=>loadMap(id,keep),
+    changed:()=>{syncPortals();session?.save();},notify
+  });
+  byId('portalTool').onclick=()=>{player.stop();portalEditor.toggle();};
+  session=createWorldSession(notify,snapshot);
+  updateControls();
+  const saved=session.read();
+  if(saved) {
+    try{applyProject(WorldProject.parse(saved));}
+    catch{notify('Sesi lama tidak valid. Projek baru siap digunakan.');}
+  }
+
+  // Jalur portal tetap bekerja dengan collision aktif maupun Ghost.
+  renderer.setPoseListener((pose,time)=>{
+    const prior=previousPose;
+    previousPose={u:pose.u,v:pose.v};
+    if(pose.running)changed();
+    if(portalEditor.active||worldUI.blocked||time<cooldown||!activeMapId)return;
+    for(const p of world.portals(activeMapId)) {
+      if(!WorldPortal.touches(pose,p,renderer.contains,prior))continue;
+      const destination=world.get(p.destination.mapId);
+      if(!destination)continue;
+      const grid=Polygon.interiorGrid(destination.polygon);
+      const entry=WorldPortal.entry(p.destination.segment,grid.contains);
+      if(!entry)continue;
+      cooldown=time+700;
+      if(loadMap(destination.id,false,entry)) {
+        const flash=byId('portalFlash');
+        flash.classList.remove('flash');void flash.offsetWidth;flash.classList.add('flash');
+        notify(destination.id+' dimuat melalui portal.');
+      }
+      break;
+    }
+  });
+
+  window.addEventListener('keydown',e=>{
+    if(e.repeat||e.ctrlKey||e.metaKey||worldUI.blocked||
+        e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return;
+    const key=e.key.toLowerCase();
+    let action;
+    if(key==='m')action=e.altKey?()=>worldUI.show('graph'):e.shiftKey?()=>capture():()=>worldUI.show();
+    else if(!e.altKey&&key==='s'&&e.shiftKey)action=exportProject;
+    else if(!e.altKey&&(key==='?'||key==='/'&&e.shiftKey))action=worldUI.showShortcuts;
+    else if(!e.altKey&&key==='g')action=ghost.onclick;
+    else if(!e.altKey&&key==='p')action=portalEditor.toggle;
+    if(action){e.preventDefault?.();player.stop();action();}
+  });
+
+  const fullscreen=byId('fullscreen');
+  fullscreen.onclick=async()=>{
+    try {
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    }catch{notify('Layar penuh tidak tersedia di peramban ini.');}
+  };
+  document.addEventListener('fullscreenchange',()=>{
+    const active=Boolean(document.fullscreenElement);
+    fullscreen.setAttribute('aria-pressed',String(active));
+    fullscreen.title=active?'Keluar dari layar penuh':'Layar penuh';
   });
 })();

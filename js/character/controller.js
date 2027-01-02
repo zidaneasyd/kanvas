@@ -8,7 +8,8 @@ function createCharacterController(requestDraw) {
     w:'up', arrowup:'up', s:'down', arrowdown:'down',
     a:'left', arrowleft:'left', d:'right', arrowright:'right'
   };
-  let appearance, position, contains, motion, previousTime;
+  let appearance, position, contains, motion, previousTime, mapPoints;
+  let ghost=false;
   let facing = {x:0, y:1};
 
   function stop() {
@@ -20,7 +21,8 @@ function createCharacterController(requestDraw) {
   function setMap(points, inside) {
     stop();
     contains = inside;
-    position = CharacterCollision.spawn(points, inside);
+    mapPoints = points;
+    position = points ? CharacterCollision.spawn(points, inside) : null;
     facing = {x:0, y:1};
     requestDraw();
   }
@@ -35,7 +37,15 @@ function createCharacterController(requestDraw) {
     if (!motion) return false;
     const elapsed = Math.max(0, Math.min(100, time-previousTime));
     previousTime = Math.max(time, previousTime);
-    const travel = CharacterCollision.advance(position, motion, speed*elapsed/1000, contains);
+    const distance=speed*elapsed/1000;
+    let travel;
+    if(ghost && distance>1e-8) {
+      position.u+=motion.du*distance;
+      position.v+=motion.dv*distance;
+      travel={x:Math.sign(motion.du-motion.dv),y:Math.sign(motion.du+motion.dv)};
+    } else {
+      travel=CharacterCollision.advance(position,motion,distance,contains);
+    }
     if (travel) facing = travel;
     return Boolean(travel);
   }
@@ -63,16 +73,39 @@ function createCharacterController(requestDraw) {
     const running = move(time);
     // rAF pertama bisa memiliki waktu sebelum keydown. Tunggu hingga ada selang waktu.
     if (motion && (running || time <= motion.start)) requestDraw();
-    return {...position, facing, running, appearance};
+    return {...position, facing, running, appearance, ghost, intent:motion?{du:motion.du,dv:motion.dv}:null};
   }
 
-  return {setMap, setAppearance, keyChange, stop, update,
+  function setGhost(active) {
+    stop();
+    ghost=Boolean(active);
+    if(!ghost&&position&&mapPoints&&!CharacterCollision.canOccupy(position,contains))
+      position=CharacterCollision.nearest(mapPoints,contains,position);
+    requestDraw();
+  }
+
+  function snapshot() { return position?{...position,facing:{...facing}}:null; }
+  function restore(saved) {
+    if(!position||!mapPoints||!saved) return false;
+    const proposed={u:saved.u,v:saved.v};
+    if(!Object.values(proposed).every(n=>Number.isFinite(n)&&Math.abs(n)<1e7)) return false;
+    stop();
+    position=ghost||CharacterCollision.canOccupy(proposed,contains)?proposed:
+      CharacterCollision.nearest(mapPoints,contains,proposed);
+    if([-1,0,1].includes(saved.facing?.x)&&[-1,0,1].includes(saved.facing?.y)&&
+        (saved.facing.x||saved.facing.y)) facing={...saved.facing};
+    requestDraw();
+    return true;
+  }
+
+  return {setMap, setAppearance, keyChange, stop, update, setGhost, snapshot, restore,
+          get ghost() { return ghost; },
           get ready() { return Boolean(position && appearance); }};
 }
 
-function bindCharacterControls(player, toggleFollow, toggleFootprint) {
+function bindCharacterControls(player, toggleFollow, toggleFootprint, blocked = () => false) {
   function handle(event, down) {
-    if (down && (event.altKey || event.ctrlKey || event.metaKey ||
+    if (down && (blocked() || event.altKey || event.ctrlKey || event.metaKey ||
         event.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName))) return;
     const key = event.key.toLowerCase();
     if (down && player.ready && (key === 'c' || key === 'h')) {
