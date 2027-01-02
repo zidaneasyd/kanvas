@@ -40,6 +40,10 @@ function createCamera(canvas, onChange) {
     if (!manualView) return;
     centerOn(u, v);
     oy += followHeightPx*zoom;
+    if (limits) {
+      ox = clampFollowAxis(ox, limits.left, limits.right, width);
+      oy = clampFollowAxis(oy, limits.top, limits.bottom, height);
+    }
     if (pointer) refresh();
   }
 
@@ -52,17 +56,17 @@ function createCamera(canvas, onChange) {
     return [ox + x * zoom, oy + y * zoom];
   }
 
-  function setLimits(points) {
+  function setLimits(points, manual = true) {
     release();
     lastMiddle = null;
     limits = null;
     if (points) {
       const path = points.map(([u, v]) => project(u, v));
       const xs = path.map(p => p[0]), ys = path.map(p => p[1]);
-      limits = {points, path, left: Math.min(...xs), right: Math.max(...xs),
+      limits = {points, path, manual, left: Math.min(...xs), right: Math.max(...xs),
                 top: Math.min(...ys), bottom: Math.max(...ys)};
     }
-    document.getElementById('reset').title = limits ? 'Tampilkan seluruh poligon (0)' : 'Reset tampilan (0)';
+    document.getElementById('reset').title = limits?.manual ? 'Tampilkan seluruh poligon (0)' : 'Reset tampilan (0)';
     refresh(true);
   }
 
@@ -72,6 +76,14 @@ function createCamera(canvas, onChange) {
     const a = margin - min * zoom;
     const b = size - margin - max * zoom;
     return Math.min(Math.max(a, b), Math.max(Math.min(a, b), offset));
+  }
+
+  // Follow berhenti saat tepi viewport mencapai batas proyeksi map.
+  // Jika map lebih kecil daripada viewport, pusatkan map pada sumbu itu.
+  function clampFollowAxis(offset, min, max, size) {
+    const lower = size - max * zoom, upper = -min * zoom;
+    if (lower > upper) return (lower + upper) / 2;
+    return Math.max(lower, Math.min(upper, offset));
   }
 
   function constrain() {
@@ -116,7 +128,7 @@ function createCamera(canvas, onChange) {
 
   function refresh(cameraChanged = false) {
     if (width === undefined) return;
-    if (limits && cameraChanged && !manualView) {
+    if (limits?.manual && cameraChanged && !manualView) {
       constrain();
       if (drag) grip();
     }
@@ -283,7 +295,7 @@ function createCamera(canvas, onChange) {
     lastMiddle = null;
     release();
     if (pointer?.type === 'touch') pointer = null;
-    if (limits) {
+    if (limits?.manual) {
       fit(limits.points, MAX_ZOOM);
       return;
     }
