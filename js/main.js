@@ -65,6 +65,19 @@
     notice.textContent=message;
     noticeTimer=setTimeout(()=>{notice.textContent='';},3500);
   }
+  const mapEntry=byId('mapEntry');
+  let mapEntryTimer;
+  function hideMapEntry() {
+    clearTimeout(mapEntryTimer);mapEntry.hidden=true;mapEntry.classList.remove('show');
+  }
+  function showMapEntry(label) {
+    hideMapEntry();clearTimeout(noticeTimer);notice.textContent='';
+    mapEntry.textContent=String(label).toUpperCase();
+    mapEntry.hidden=false;
+    void mapEntry.offsetWidth;
+    mapEntry.classList.add('show');
+    mapEntryTimer=setTimeout(hideMapEntry,1800);
+  }
   function updateMinimapPanel() {
     byId('minimapPanel').hidden=!polygon||!minimapShown;
   }
@@ -190,12 +203,11 @@
       portalTransition=null;
       // setMap/restore mempertahankan seluruh key yang masih ditahan.
       // Input dilepas atau diubah selama fade pun tetap dihormati.
-      const loaded=loadMap(id,false,entry,true);
+      loadMap(id,false,entry,true);
       const now=performance.now();
       cooldown=now+portalCooldown;
       player.resumeMotion(now);
       finishPortalFade();
-      if(loaded)notify((world.get(id)?.name||id)+' dimuat melalui portal.');
     }
     if(reduced)complete();
     else {
@@ -208,6 +220,7 @@
   // Satu pintu masuk untuk map acak, recall, portal, dan pemulihan projek.
   function installMap(points,{id=null,cutMode=false,entry=null,preserveInput=false}={}) {
     if(!preserveInput)cancelPortalTransition();
+    hideMapEntry();
     if(following)camera.setFollow(false);
     camera.setLimits(null);
     polygon=points;activeMapId=id;
@@ -250,8 +263,10 @@
   }
   function loadMap(id,keepEditor=false,entry=null,preserveInput=false) {
     const record=world.get(id);if(!record)return false;
+    const entering=id!==activeMapId;
     if(!keepEditor)portalEditor?.stop();
     installMap(record.polygon.map(p=>p.slice()),{id,cutMode:true,entry,preserveInput});
+    if(!keepEditor&&entering)showMapEntry(record.name||record.id);
     session?.save();
     return true;
   }
@@ -307,7 +322,7 @@
 
   worldUI=createWorldUI({
     getStore:()=>world,getActiveId:()=>activeMapId,hasMap:()=>Boolean(polygon),
-    capture:()=>capture(),recall:id=>{if(loadMap(id))notify((world.get(id)?.name||id)+' dimuat.');},remove:removeMap,
+    capture:()=>capture(),recall:id=>loadMap(id),remove:removeMap,
     exportProject,importProject,stopPlayer:player.stop,notify,portalChanged:()=>{syncPortals();session?.save();},graphChanged:()=>session?.save()
   });
   portalEditor=createPortalEditor({canvas,camera,renderer,

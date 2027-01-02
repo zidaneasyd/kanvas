@@ -109,8 +109,9 @@
   <button id="portalTool" disabled title="Portal dua arah (P)" aria-label="Portal" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4h11v16M9 12h12m-4-4 4 4-4 4"/></svg></button>
   <button id="shortcutsBtn" title="Panduan shortcut (?)" aria-label="Panduan shortcut"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.5.9-2 1.4-2 3M12 17h.01"/></svg></button>
 </div>
-<div id="portalHint" hidden><span id="portalHintText"></span><button id="portalConfirm" hidden>Sambungkan</button><button id="portalCancel">Batal</button></div>
+<div id="portalHint" hidden><span id="portalHintText"></span><button id="portalConfirm" title="Sambungkan" aria-label="Sambungkan" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></button><button id="portalCancel" title="Batal portal" aria-label="Batal portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div id="portalFlash" aria-hidden="true"></div>
+<div id="mapEntry" role="status" aria-live="polite" hidden></div>
 <dialog id="mapDialog" aria-labelledby="mapDialogTitle">
   <section class="world-dialog-content">
     <header><h2 id="mapDialogTitle">Peta tersimpan</h2><button id="mapClose" aria-label="Tutup">×</button></header>
@@ -125,32 +126,26 @@
 <dialog id="graphDialog" aria-labelledby="graphTitle">
   <section class="graph-content">
     <header class="graph-header">
-      <div><h2 id="graphTitle">Sambungan antar-map</h2><small id="graphSummary"></small><small id="graphBlockInfo"></small></div>
+      <h2 id="graphTitle">Peta dunia</h2>
       <div class="graph-tools">
-        <select id="graphSelect" aria-label="Pilih map"></select>
-        <select id="graphLinkSelect" aria-label="Pilih sambungan portal"></select>
-        <button id="graphZoomOut" title="Perkecil" aria-label="Perkecil">−</button>
-        <button id="graphZoomIn" title="Perbesar" aria-label="Perbesar">+</button>
-        <button id="graphFit" title="Tampilkan semua" aria-label="Tampilkan semua"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button>
-        <button id="graphClose" title="Tutup" aria-label="Tutup">×</button>
+        <div id="graphMapActions" hidden><button id="graphRename" title="Ubah nama map" aria-label="Ubah nama map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l4 4M4 20l4-1 12-12-4-4L4 15z"/></svg></button></div>
+        <div id="graphNameEditor" hidden>
+          <span id="graphMapId"></span><input id="graphName" type="text" maxlength="80" placeholder="Nama map" aria-label="Nama map">
+          <button id="graphRenameSave" title="Simpan nama" aria-label="Simpan nama"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></button><button id="graphRenameCancel" title="Batal rename" aria-label="Batal rename"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div id="graphLinkActions" hidden>
+          <button id="graphEditLink" title="Edit portal" aria-label="Edit portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l4 4M4 20l4-1 12-12-4-4L4 15z"/></svg></button><button id="graphDeleteLink" title="Hapus portal" aria-label="Hapus portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6M14 10v6"/></svg></button><button id="graphDeselectLink" title="Batal pilihan" aria-label="Batal pilihan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div id="graphEditActions" hidden>
+          <label for="graphWidth">Lebar</label><input id="graphWidth" type="number" min="1" max="98" step="1" value="2" aria-label="Lebar portal dalam petak">
+          <button id="graphConnect" title="Sambungkan" aria-label="Sambungkan" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></button><button id="graphCancel" title="Batal portal" aria-label="Batal portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <button id="graphZoomOut" title="Perkecil" aria-label="Perkecil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="graphZoomIn" title="Perbesar" aria-label="Perbesar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+        <button id="graphFit" title="Tampilkan semua" aria-label="Tampilkan semua"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button><button id="graphClose" title="Tutup" aria-label="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
     </header>
-    <div id="graphMapDetails" class="graph-map-details" hidden>
-      <span id="graphMapId"></span><input id="graphName" type="text" maxlength="80" placeholder="Nama map" aria-label="Nama map">
-      <button id="graphRename" title="Ubah nama map">Rename</button>
-    </div>
-    <div class="graph-editor">
-      <span id="graphHint" role="status">Klik ruas kontur untuk membuat portal, atau klik sambungan untuk mengeditnya.</span>
-      <div id="graphLinkActions" hidden>
-        <button id="graphEditLink">Edit</button><button id="graphDeleteLink">Hapus</button><button id="graphDeselectLink">Batal</button>
-      </div>
-      <div id="graphEditActions" hidden>
-        <label for="graphWidth">Lebar (petak)</label><input id="graphWidth" type="number" min="1" max="98" step="1" value="2">
-        <button id="graphConnect" disabled>Sambungkan</button><button id="graphCancel">Batal</button>
-      </div>
-    </div>
-    <canvas id="graphCanvas" aria-label="Kontur peta dan sambungan portal; pilih ruas tepi untuk membuat sambungan atau pilih portal untuk mengeditnya"></canvas>
-    <footer class="graph-footer">Seret blok berisi map untuk tukar/pindah · Tombol tengah untuk pan · Roda mouse untuk zoom · Klik ruas untuk portal</footer>
+    <canvas id="graphCanvas" aria-label="Peta dunia. Seret blok untuk menukar, klik tepi untuk portal, klik garis untuk edit"></canvas>
+    <p id="graphHint" role="status"></p>
   </section>
 </dialog>
 <dialog id="shortcutDialog" aria-labelledby="shortcutTitle">

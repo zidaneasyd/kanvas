@@ -70,7 +70,7 @@ function createPortalEditor({canvas,camera,renderer,getPolygon,getMapId,ensureMa
     button.setAttribute('aria-pressed',String(active));
     label.textContent=selected?'Ruas '+WorldMaps.length(selected.segment)+' petak · geser kedua titik':
       source?'Pilih garis keluar pada peta tujuan.':'Pilih garis tepi peta untuk portal.';
-    confirm.textContent=source?'Pasang keluar':'Sambungkan';
+    confirm.title=source?'Pasang keluar':'Sambungkan';confirm.setAttribute('aria-label',confirm.title);
     renderer.setPortalPreview(selected?.segment||null);
   }
   function stop() {

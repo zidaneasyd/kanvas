@@ -70,8 +70,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #mapsCount { position:absolute; right:0; top:0; background:#2684ff; color:white; border-radius:8px; font:9px/14px system-ui; min-width:14px; text-align:center }
 #portalHint { position:fixed; z-index:3; bottom:calc(42px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
   display:flex; align-items:center; flex-wrap:wrap; justify-content:center; gap:8px; max-width:calc(100vw - 24px); padding:8px;
-  border-radius:6px; background:#222; color:#dedede; font:12px system-ui }
-#portalHint button, .world-action-row button { display:inline-block; width:auto; height:auto; min-height:28px; padding:5px 9px; border-radius:4px; background:#333; white-space:nowrap }
+  border-radius:0; background:transparent; color:#dedede; font:12px system-ui }
+.world-action-row button { display:inline-block; width:auto; height:auto; min-height:28px; padding:5px 9px; border-radius:4px; background:#333; white-space:nowrap }
+#portalHint[hidden],#portalHint button[hidden] { display:none }
+#portalHint button { background:transparent; border:0; width:28px; height:28px; padding:0 }
 #portalConfirm { color:#70bdff }
 #portalFlash { position:fixed; inset:0; pointer-events:none; background:#121212; opacity:0; z-index:4 }
 #portalFlash.fade-out { opacity:1; transition:opacity 240ms ease-in-out }
@@ -94,36 +96,36 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 .map-delete { font-size:20px; flex:0 0 32px }
 .map-rename { width:auto; padding:0 8px; color:#99d1ff; font-size:12px }
 .map-name-editor { flex:1 0 100%; display:flex; align-items:center; gap:6px }
-.map-name-editor input,#graphName { box-sizing:border-box; min-width:0; padding:5px 7px; border:1px solid #59616d; border-radius:4px; background:#252a31; color:#e0e6ef; font:12px system-ui }
-.map-name-editor input { flex:1 }
+.map-name-editor input { flex:1; box-sizing:border-box; min-width:0; padding:5px 7px; border:1px solid #59616d; border-radius:4px; background:#252a31; color:#e0e6ef; font:12px system-ui }
 .map-name-editor button { width:auto; height:26px; padding:0 9px; border-radius:4px; background:#2a3544 }
-.graph-map-details { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:6px 14px; border-bottom:1px solid #7d899b22; font-size:12px }
-.graph-map-details[hidden] { display:none }
-#graphMapId { color:#aeb9c7; overflow-wrap:anywhere }
-#graphName { width:min(210px,45vw) }
-#graphRename { width:auto; height:26px; padding:0 9px; border-radius:4px; background:#2a3544 }
-#graphRename:not(:disabled) { color:#99d1ff }
-#graphDialog { width:95vw; height:95vh; height:95dvh; max-width:95vw; max-height:95dvh; box-sizing:border-box; padding:0; border:1px solid #4448; border-radius:8px; background:#16181cde; color:#ddd; overflow:hidden; font:13px/1.4 system-ui }
+#graphDialog { width:95vw; height:95vh; height:95dvh; max-width:95vw; max-height:95dvh; box-sizing:border-box; padding:0; border:0; border-radius:0; background:#16181ce8; color:#ddd; overflow:hidden; font:13px/1.4 system-ui }
 #graphDialog::backdrop { background:#0005 }
-.graph-content { display:flex; flex-direction:column; width:100%; height:100%; min-height:0 }
-.graph-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px 14px; border-bottom:1px solid #7d899b33 }
-.graph-header h2 { margin:0; font-size:16px }
-.graph-header small { display:block }
-.graph-header small,.graph-footer { color:#aeb9c7; font-size:11px }
-.graph-tools { display:flex; align-items:center; gap:4px; flex-wrap:wrap; max-width:100%; min-width:0 }
-.graph-tools select { max-width:min(160px,42vw); min-width:0; padding:5px; border:1px solid #59616d; background:#252a31; color:#e0e6ef; border-radius:4px }
-#graphEditActions,#graphLinkActions { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
-#graphEditActions[hidden],#graphLinkActions[hidden] { display:none }
-.graph-editor { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; padding:7px 14px; border-bottom:1px solid #7d899b22; font-size:12px }
-#graphHint { color:#b9d2ea; overflow-wrap:anywhere }
-#graphWidth { width:54px; box-sizing:border-box; padding:4px; border:1px solid #59616d; border-radius:4px; background:#252a31; color:#e0e6ef }
-#graphConnect,#graphCancel,#graphEditLink,#graphDeleteLink,#graphDeselectLink { width:auto; height:26px; padding:0 9px; border-radius:4px; background:#2a3544 }
-#graphConnect:not(:disabled),#graphEditLink { color:#99d1ff }
-#graphDeleteLink { color:#f0a4a4 }
-#graphZoomOut,#graphZoomIn,#graphClose { font-size:20px }
+.graph-content { display:flex; flex-direction:column; width:100%; height:100%; min-height:0; position:relative }
+.graph-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; padding:4px 10px }
+.graph-header h2 { margin:0; font-weight:500; font-size:13px; color:#ccc }
+.graph-tools { display:flex; align-items:center; justify-content:flex-end; gap:2px; flex-wrap:wrap; min-width:0; max-width:100% }
+#graphMapActions,#graphNameEditor,#graphEditActions,#graphLinkActions { display:flex; flex-wrap:wrap; align-items:center; gap:3px }
+#graphMapActions[hidden],#graphNameEditor[hidden],#graphEditActions[hidden],#graphLinkActions[hidden] { display:none }
+#graphDialog button { width:28px; height:28px; padding:0; border:0; background:transparent; color:#aaa }
+#graphDialog button svg { width:15px; height:15px }
+#graphDialog button:hover:not(:disabled),#graphDialog button:focus-visible { color:#fff }
+#graphDialog button:disabled { opacity:.3 }
+#graphDialog #graphConnect:not(:disabled),#graphDialog #graphRenameSave { color:#90c8f9 }
+#graphDialog #graphDeleteLink[data-confirm="true"] { color:#f19a9a }
+#graphMapId { color:#aaa; font-size:11px; overflow-wrap:anywhere }
+#graphName,#graphWidth { box-sizing:border-box; min-width:0; border:0; padding:4px 5px; background:transparent; color:#eee; font:12px system-ui; outline:none }
+#graphName:focus-visible,#graphWidth:focus-visible { outline:1px solid #aaa; outline-offset:-1px }
+#graphName { width:min(170px,42vw) }
+#graphWidth { width:48px }
+#graphEditActions label { font-size:11px; color:#bbb }
 #graphCanvas { display:block; flex:1; min-height:0; width:100%; height:0; cursor:grab; touch-action:none; user-select:none }
 #graphCanvas.drag { cursor:grabbing }
-.graph-footer { padding:5px 14px 9px }
+#graphHint { position:absolute; bottom:5px; left:10px; right:10px; margin:0; color:#abb4bf; text-align:center; font:11px/1.4 system-ui; pointer-events:none; overflow-wrap:anywhere }
+#mapEntry { position:fixed; left:12%; right:12%; bottom:clamp(36px,8vh,80px); z-index:5; pointer-events:none; text-align:center; color:#f4f4f4; font:500 clamp(18px,2.2vw,27px)/1.2 system-ui; letter-spacing:.13em; text-transform:uppercase; text-shadow:0 1px 2px #000; overflow-wrap:anywhere }
+#mapEntry[hidden] { display:none }
+#mapEntry.show { animation:mapEntryFade 1800ms ease both }
+@keyframes mapEntryFade { 0% {opacity:0} 12%,64% {opacity:1} 100% {opacity:0} }
+@media (prefers-reduced-motion:reduce) { #mapEntry.show { animation:none } }
 .shortcut-list { display:grid; grid-template-columns:minmax(90px,38%) 1fr; gap:8px; margin:0 }
 .shortcut-list dt { color:#70bdff; font-variant-numeric:tabular-nums }
 .shortcut-list dd { margin:0 }

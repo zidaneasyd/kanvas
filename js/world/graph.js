@@ -2,16 +2,15 @@
 
 function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphChanged}) {
   const byId=id=>document.getElementById(id);
-  const dialog=byId('graphDialog'),canvas=byId('graphCanvas'),select=byId('graphSelect');
-  const summary=byId('graphSummary'),ctx=canvas.getContext('2d');
+  const dialog=byId('graphDialog'),canvas=byId('graphCanvas'),ctx=canvas.getContext('2d');
   const hint=byId('graphHint'),actions=byId('graphEditActions'),widthInput=byId('graphWidth'),connect=byId('graphConnect');
-  const linkSelect=byId('graphLinkSelect'),linkActions=byId('graphLinkActions'),deleteButton=byId('graphDeleteLink');
-  const details=byId('graphMapDetails'),mapIdLabel=byId('graphMapId'),nameInput=byId('graphName'),renameButton=byId('graphRename');
+  const linkActions=byId('graphLinkActions'),deleteButton=byId('graphDeleteLink');
+  const mapActions=byId('graphMapActions'),nameEditor=byId('graphNameEditor'),mapIdLabel=byId('graphMapId'),nameInput=byId('graphName'),renameButton=byId('graphRename');
   const mapLabel=id=>{const m=getStore().get(id);return m?.name||id;};
   let selectedLink=null,hoverLink=null,editingId=null,deletePending=false,keepSource=null,keepTarget=null;
   let source=null,target=null,sourceEnd=null,targetEnd=null,hover=null,portalWidth=2,message='',draftPath=null;
   let layout=null,scale=1,fitScale=1,ox=0,oy=0,width=0,height=0,drag=null;
-  let selected=null,signature=null;
+  let selected=null,signature=null,renaming=false;
   const screen=([x,y])=>[x*scale+ox,y*scale+oy];
   function trace(points) {
     ctx.beginPath();
@@ -29,8 +28,8 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
       const from=drag?.moved&&drag.mapId&&drag.mapId===block.mapId;
       const to=drag?.moved&&drag.mapId&&drag.target?.u===block.u&&drag.target?.v===block.v;
       trace(block.points);ctx.closePath();
-      ctx.fillStyle=to?'#70bdff38':from?'#fbbf7230':block.mapId?'#71859a20':'#71859a0c';ctx.fill();
-      ctx.strokeStyle=to?'#70bdff':from?'#fbbf72':'#71859a48';ctx.lineWidth=to||from?1.8:1;ctx.stroke();
+      ctx.fillStyle=to?'#70bdff38':from?'#fbbf7230':'#71859a16';ctx.fill();
+      if(to||from){ctx.strokeStyle=to?'#70bdff':'#fbbf72';ctx.lineWidth=1.8;ctx.stroke();}
     }
     // Connections, silhouettes and their actual portal segments.
     for(const link of layout.links) {
@@ -41,8 +40,8 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
     for(const m of layout.maps) {
       const active=m.id===getActiveId();
       trace(m.points);ctx.closePath();
-      ctx.fillStyle=active?'#294a67e6':'#252f3be6';ctx.fill();
-      ctx.strokeStyle=m.id===selected?'#e3ecf5':active?'#70bdff':'#81909e';
+      ctx.fillStyle='#929ca339';ctx.fill();
+      ctx.strokeStyle=m.id===selected?'#e3ecf5':'#81909e';
       ctx.lineWidth=m.id===selected?1.8:1;ctx.stroke();
       const record=getStore().get(m.id);
       const center=WorldLayout.project([m.slot.u*layout.pitch+layout.blockSize/2,m.slot.v*layout.pitch+layout.blockSize/2]);
@@ -50,7 +49,7 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
       if(halfWidth>20) {
         const named=Boolean(record?.name&&record.name!==m.id),y=sy+Math.min(halfWidth*0.23,halfWidth/2-7);
         ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.font='11px system-ui';ctx.fillStyle='#e1e8f0';
+        ctx.font='11px system-ui';ctx.fillStyle=active?'#c7dcf2':'#e1e8f0';
         ctx.strokeStyle='#16181c';ctx.lineWidth=3;
         const draw=(label,yy)=>{ctx.strokeText?.(label,sx,yy,Math.max(1,halfWidth-6));ctx.fillText(label,sx,yy,Math.max(1,halfWidth-6));};
         if(named){draw(record.name,y-6);ctx.font='10px system-ui';ctx.fillStyle='#afc1d0';draw(m.id,y+7);}
@@ -113,23 +112,37 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
     width=w;height=h;canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
     ctx.setTransform(ratio,0,0,ratio,0,0);updateFitScale();render();
   }
+  function updateMapActions() {
+    const m=getStore().get(selected),available=Boolean(m&&!source&&!selectedLink);
+    mapActions.hidden=!available||renaming;
+    nameEditor.hidden=!available||!renaming;
+    mapIdLabel.textContent=m?'ID: '+m.id:'';
+    renameButton.disabled=!available;
+    nameInput.disabled=!available;
+  }
   function choose(id) {
-    selected=layout?.maps.some(m=>m.id===id)?id:null;
-    select.value=selected||'';
+    const next=layout?.maps.some(m=>m.id===id)?id:null;
+    if(next!==selected)renaming=false;
+    selected=next;
     const m=getStore().get(selected);
-    details.hidden=!m;mapIdLabel.textContent=m?'ID: '+m.id:'';
     nameInput.value=m?.name||'';nameInput.placeholder=m?.id||'Nama map';
-    renameButton.disabled=!m||Boolean(source);nameInput.disabled=renameButton.disabled;
-    render();
+    updateMapActions();render();
   }
   function renameSelected() {
-    if(!selected||source)return;
+    if(!selected||source||!renaming)return;
     try {
       getStore().rename(selected,nameInput.value);
+      renaming=false;
       message='Nama map disimpan.';graphChanged();refresh(true,true);
     } catch(error){message=error.message;updateDraft();}
   }
-  renameButton.onclick=renameSelected;
+  renameButton.onclick=()=>{
+    if(!selected||source||selectedLink)return;
+    renaming=true;message='';nameInput.value=getStore().get(selected)?.name||'';
+    updateDraft();nameInput.focus();
+  };
+  byId('graphRenameSave').onclick=renameSelected;
+  byId('graphRenameCancel').onclick=()=>{renaming=false;message='';updateDraft();};
   nameInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameSelected();}});
   const record=id=>getStore().allLinks().find(l=>l.id===id)||null;
   const available=(selection,w=portalWidth)=>GraphPortal.available(getStore(),selection,w,editingId);
@@ -149,30 +162,31 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
     }
     const link=record(selectedLink);
     actions.hidden=!source;linkActions.hidden=!link||Boolean(source);
-    renameButton.disabled=!selected||Boolean(source);nameInput.disabled=renameButton.disabled;
-    linkSelect.disabled=!layout?.links.length||Boolean(source);
-    linkSelect.value=selectedLink||'';
-    deleteButton.textContent=deletePending?'Konfirmasi hapus':'Hapus';
-    connect.textContent=editingId?'Simpan perubahan':'Sambungkan';
+    updateMapActions();
+    deleteButton.title=deletePending?'Konfirmasi hapus':'Hapus portal';
+    deleteButton.setAttribute('aria-label',deleteButton.title);
+    deleteButton.setAttribute('data-confirm',String(deletePending));
+    connect.title=editingId?'Simpan perubahan':'Sambungkan';
+    connect.setAttribute('aria-label',connect.title);
     connect.disabled=!(sourceEnd&&targetEnd&&sourceEnd.mapId!==targetEnd.mapId);
     widthInput.value=String(portalWidth);
     widthInput.max=String(source?Math.max(1,maximum(source),keepSource?WorldMaps.length(keepSource.segment):1):Polygon.maxSize);
-    hint.textContent=message||(source?(
-      editingId?'Edit '+editingId+' · klik ruas asal/tujuan atau map lain. Perubahan lebar berlaku pada kedua ujung.':
-      targetEnd?'Tujuan '+mapLabel(targetEnd.mapId)+' · klik ruas lain untuk mengatur titik keluar, lalu Sambungkan.':
-      'Asal '+mapLabel(source.mapId)+' · atur lebar dan klik map atau ruas tujuan.'):
-      link?(deletePending?'Hapus kedua ujung '+link.id+'?':link.id+' · '+mapLabel(link.a.mapId)+' ↔ '+mapLabel(link.b.mapId)):
-      'Klik ruas kontur untuk membuat portal, atau klik sambungan untuk mengeditnya.');
+    hint.textContent=message||(!layout?.maps.length?'Belum ada peta tersimpan.':source?(
+      editingId?'Edit portal · pilih ruas atau atur lebar.':
+      targetEnd?'Klik ikon centang untuk menyambungkan.':
+      'Pilih map atau ruas tujuan.'):
+      link?(deletePending?'Klik ikon hapus sekali lagi.':link.id+' · '+mapLabel(link.a.mapId)+' ↔ '+mapLabel(link.b.mapId)):
+      'Klik tepi untuk portal · Seret blok untuk tukar');
     render();
   }
   function cancelDraft(text='') {
     source=target=sourceEnd=targetEnd=hover=keepSource=keepTarget=null;
-    selectedLink=hoverLink=editingId=null;deletePending=false;
+    selectedLink=hoverLink=editingId=null;deletePending=false;renaming=false;
     draftPath=null;portalWidth=2;message=text;updateDraft();
   }
   function selectLink(id) {
     if(source)return;
-    selectedLink=record(id)?id:null;deletePending=false;message='';
+    selectedLink=record(id)?id:null;deletePending=false;message='';renaming=false;
     hover=null;updateDraft();
   }
   function editLink() {
@@ -243,7 +257,6 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
   byId('graphCancel').onclick=()=>cancelDraft();
   widthInput.oninput=changeWidth;
   widthInput.onchange=()=>{changeWidth();widthInput.value=String(portalWidth);};
-  linkSelect.onchange=()=>selectLink(linkSelect.value);
   function refresh(force=false,keepView=true) {
     if(!dialog.open)return;
     const store=getStore(),maps=store.all(),links=store.allLinks(),active=getActiveId();
@@ -257,19 +270,7 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
     }
     signature=JSON.stringify([maps,links,active,layout.slots]);
     if(source||target)cancelDraft();
-    summary.textContent=maps.length?maps.length+' peta · '+links.length+' sambungan':'Belum ada peta tersimpan.';
-    byId('graphBlockInfo').textContent=maps.length?layout.blockSize+' × '+layout.blockSize+' petak/blok · celah '+layout.gutter+' petak':'';
     const old=selected;
-    select.replaceChildren();
-    for(const m of layout.maps) {
-      const option=document.createElement('option');option.value=m.id;option.textContent=(mapLabel(m.id)===m.id?m.id:mapLabel(m.id)+' · '+m.id)+(m.id===active?' · Aktif':'');select.append(option);
-    }
-    select.disabled=!maps.length;
-    linkSelect.replaceChildren();
-    const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Pilih portal';linkSelect.append(placeholder);
-    for(const l of links) {
-      const option=document.createElement('option');option.value=l.id;option.textContent=l.id+' · '+mapLabel(l.a.mapId)+' ↔ '+mapLabel(l.b.mapId);linkSelect.append(option);
-    }
     if(!record(selectedLink))selectedLink=null;
     choose(maps.some(m=>m.id===old)?old:active||layout.maps[0]?.id);
     resize();if(!keepView)fit();else updateFitScale();updateDraft();
@@ -357,10 +358,9 @@ function createWorldGraph({getStore,getActiveId,stopPlayer,portalChanged,graphCh
   byId('graphZoomOut').onclick=()=>zoom(0.8);
   byId('graphFit').onclick=fit;
   byId('graphClose').onclick=()=>dialog.close();
-  select.onchange=()=>selectTarget(select.value);
   canvas.addEventListener('pointerleave',()=>{hover=hoverLink=null;render();});
   dialog.addEventListener('close',()=>{drag=null;canvas.classList.remove('drag');cancelDraft();});
-  dialog.addEventListener('cancel',e=>{if(source||selectedLink){e.preventDefault();cancelDraft();}});
+  dialog.addEventListener('cancel',e=>{if(source||selectedLink||renaming){e.preventDefault();cancelDraft();}});
   dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
   dialog.addEventListener('keydown',e=>{
     if(e.altKey&&e.key.toLowerCase()==='m'){e.preventDefault();e.stopPropagation();dialog.close();}
