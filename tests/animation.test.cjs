@@ -82,6 +82,84 @@ test('animasi non-loop menahan frame terakhir, klip satu frame tidak memerlukan 
   assert.equal(animation.sample(p,animation.select(p,{x:0,y:1},false,1),900).nextDelay,null);
 });
 
+function animatedPlayer() {
+  const p=controller(()=>{});
+  p.setMap([[-20,-20],[20,-20],[20,20],[-20,20]],()=>true);
+  p.setAppearance(read(fixture));
+  return p;
+}
+
+test('lompatan menghentikan siklus jalan sejak takeoff, mengikuti arah dan otomatis berjalan lagi saat mendarat',()=>{
+  const p=animatedPlayer();
+  p.setJumpMode(true);
+  p.keyChange('d',true,0);
+  assert.equal(p.update(100).visual.frameId,'walkA');
+  assert.equal(p.update(220).visual.frameId,'walkB');
+  p.space(220);
+  const takeoff=p.update(220);
+  assert.equal(takeoff.heightPx,0);
+  assert.equal(takeoff.visual.frameId,'first');
+  assert.equal(takeoff.visual.nextDelay,null);
+  const airborne=p.update(320);
+  assert.ok(airborne.heightPx>0&&airborne.running);
+  assert.ok(Math.abs(Math.hypot(airborne.u-takeoff.u,airborne.v-takeoff.v)-0.5)<1e-8);
+  assert.equal(airborne.visual.frameId,'first');
+  p.keyChange('d',false,320);p.keyChange('w',true,320);p.keyChange('a',true,320);
+  for(const t of [420,520,620,720]) {
+    const state=p.update(t);
+    assert.ok(state.heightPx>0&&state.running);
+    assert.equal(state.visual.frameId,'reverse');
+    assert.equal(state.visual.mirror,true);
+    assert.equal(state.visual.nextDelay,null);
+  }
+  const landed=p.update(821);
+  assert.equal(landed.heightPx,0);assert.ok(landed.running);
+  assert.equal(landed.visual.frameId,'awayA');
+  assert.equal(p.update(1030).visual.frameId,'awayB');
+});
+
+test('terbang memakai pose statis saat naik, snap, melayang, reload dan turun; idle kembali saat mendarat',()=>{
+  const p=animatedPlayer();
+  assert.equal(p.update(0).visual.frameId,'breathe1');
+  p.space(0);
+  const takeoff=p.update(0);
+  assert.equal(takeoff.visual.frameId,'first');assert.equal(takeoff.visual.nextDelay,null);
+  p.releaseSpace(0); // Tap langsung memulai snap dari tinggi nol.
+  assert.equal(p.update(0).visual.frameId,'first');
+  assert.equal(p.update(100).heightPx,8);
+  p.space(100);
+  p.keyChange('s',true,100);p.keyChange('x',true,100);
+  const raised=p.update(200);
+  assert.ok(raised.flying&&raised.heightPx>8&&raised.running);
+  assert.equal(raised.visual.frameId,'first');
+  p.releaseSpace(200);
+  const hover=p.update(300);
+  assert.equal(hover.heightPx,16);assert.equal(hover.visual.frameId,'first');
+  assert.ok(Math.abs(Math.hypot(hover.u-raised.u,hover.v-raised.v)-3)<1e-8);
+  p.keyChange('s',false,300);p.keyChange('x',false,300);
+  assert.equal(p.update(2000).visual.nextDelay,null);
+  const q=animatedPlayer();q.restore(p.snapshot());
+  assert.equal(q.update(2000).visual.frameId,'first');
+  q.setJumpMode(true,2000);
+  const falling=q.update(2100);
+  assert.ok(falling.heightPx>0&&falling.heightPx<16);
+  assert.equal(falling.visual.frameId,'first');assert.equal(falling.visual.nextDelay,null);
+  const landed=q.update(3000);
+  assert.equal(landed.heightPx,0);assert.equal(landed.visual.frameId,'breathe1');
+  assert.equal(q.update(3500).visual.frameId,'breathe2');
+});
+
+test('Ghost pada ground tetap menganimasikan jalan; hanya elevasi menghentikannya',()=>{
+  const p=animatedPlayer();p.setGhost(true,0);
+  p.keyChange('d',true,0);
+  assert.equal(p.update(100).visual.frameId,'walkA');
+  assert.equal(p.update(220).visual.frameId,'walkB');
+  p.setJumpMode(true,220);p.space(220);
+  const air=p.update(320);
+  assert.equal(air.visual.frameId,'first');assert.equal(air.ghost,true);
+  assert.equal(p.update(821).visual.frameId,'walkA');
+});
+
 test('aset rusak ditolak sebelum mengganti karakter: referensi, arah, durasi, anchor, rows',()=>{
   const cases=[
     [d=>d.animations.walk.frames[0].frame='missing',/Frame atau durasi/],

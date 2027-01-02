@@ -5,10 +5,11 @@ const CharacterAnimation = (() => {
   function direction({x,y}) {
     return y<0?(x<0?'NW':x>0?'NE':'N'):y>0?(x<0?'SW':x>0?'SE':'S'):(x<0?'W':x>0?'E':'S');
   }
-  function select(pack,facing,running,side) {
+  function select(pack,facing,running,side,airborne=false) {
     const rule=pack.directionMap.get(direction(facing));
     const mirror=rule.mirror==='last'?side<0:rule.mirror;
-    const clipId=running?rule.run:rule.idle;
+    // Di udara pakai pose statis sesuai arah, tanpa siklus langkah atau idle.
+    const clipId=airborne?undefined:running?rule.run:rule.idle;
     if(clipId!==undefined) return {key:'clip:'+clipId,clip:pack.animations.get(clipId),mirror};
     const id=pack.poses.get(rule.pose);
     return {key:'pose:'+id,id,mirror};

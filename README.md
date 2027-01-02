@@ -27,6 +27,7 @@ Jika pull mengubah isi `server.py`, server memeriksa sintaks dengan interpreter 
 - Ikon Jump atau tombol **J** menukar mode; mengaktifkan Jump membatalkan kenaikan level dan menurunkan karakter dengan gravitasi. Jika mendarat di luar kontur, karakter kembali ke petak valid terdekat kecuali Ghost masih aktif. Dari ground, Spasi melompat hingga 16 piksel dan kembali setelah 600 ms; tidak ada double jump.
 - Arah, X, Spasi/Z dan toggle J/G/C/H dapat digunakan bersamaan tanpa mengosongkan tombol gerak. Gunakan WASD atau panah untuk semua arah. Spasi dan Z tetap dapat digunakan. Pada arah yang berlawanan, tombol terakhir yang ditekan menang pada sumbu tersebut; saat dilepaskan, input yang masih ditahan tetap berlaku.
 - Kamera follow mengikuti elevasi tetap dan penurunan dari terbang, tetapi tidak ikut naik-turun saat lompatan biasa. Garis biru 1 px hanya muncul bersama overlay collision (**H**).
+- Saat melompat, naik, melayang atau turun, karakter menggunakan pose statis sesuai arah hadap dari JSON. Animasi jalan/idle aktif kembali sesuai gerakan setelah mendarat; input dan kecepatan tidak berubah.
 - Level terbang dan mode Jump disimpan untuk pemulihan sesi/proyek; lompatan aktif kembali ke ground saat reload. Membuka map secara manual mereset ketinggian.
 
 

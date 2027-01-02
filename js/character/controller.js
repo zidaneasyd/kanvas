@@ -187,13 +187,15 @@ function createCharacterController(requestDraw) {
     const running=!paused&&Boolean(motion)&&movedSinceDraw;
     movedSinceDraw=false;
     const heightPx=updateHeight(time);
+    // Pisahkan animasi di udara dari logika gerakan dan collision terbang.
+    const airborne=Boolean(flight||rise||settle)||heightPx>0;
     // Kamera ikut elevasi tetap dan turun saat terbang dibatalkan, bukan busur jump.
     const followHeightPx=flight?.fromHeight>0?heightPx:hoverHeight;
     // rAF pertama bisa memiliki waktu sebelum keydown. Tunggu hingga ada selang waktu.
     if (!paused && motion && (running || time <= motion.start)) requestDraw();
     let visual=null;
     if(appearance.pack) {
-      const selection=CharacterAnimation.select(appearance.pack,facing,running,side);
+      const selection=CharacterAnimation.select(appearance.pack,facing,running,side,airborne);
       if(selection.key!==animationKey) {
         animationKey=selection.key;animationStart=time;
       }
