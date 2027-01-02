@@ -6,6 +6,7 @@
   <title>Grid Isometrik</title>
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/polygon.js"></script>
+  <script defer src="js/map-size.js"></script>
   <script defer src="js/camera.js"></script>
   <script defer src="js/character/analysis.js"></script>
   <script defer src="js/character/asset.js"></script>
@@ -45,15 +46,12 @@
   <canvas id="minimap" hidden aria-label="Minimap: map lengkap, posisi dan arah karakter, portal, serta frame kamera"></canvas>
 </div>
 <div id="tools">
-<button id="cut" hidden title="Potong grid di luar poligon (Esc untuk kembali)" aria-label="Potong grid di luar poligon">
+<button id="cut" hidden title="Potong grid di luar poligon" aria-label="Potong grid di luar poligon">
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <circle cx="6" cy="6" r="3"/>
     <circle cx="6" cy="18" r="3"/>
     <path d="M8.1 8.1 21 21M8.1 15.9 21 3"/>
   </svg>
-</button>
-<button id="back" hidden title="Kembali ke grid penuh (Esc)" aria-label="Kembali ke grid penuh">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
 </button>
 <div role="group" aria-label="Kontrol kanvas" class="controls">
   <button id="serverStop" hidden title="Hentikan server lokal" aria-label="Hentikan server lokal">
@@ -77,11 +75,29 @@
       <path id="collapse" d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/>
     </svg>
   </button>
+  <div id="generatorTools">
   <button id="polygon" title="Acak poligon" aria-label="Acak poligon">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <polygon points="12,2 22,9 18,21 6,21 2,9"/>
     </svg>
   </button>
+  <button id="newMap" hidden title="Buat map baru" aria-label="Buat map baru">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+  </button>
+  <button id="mapSizeToggle" title="Ukuran maksimum map" aria-label="Ukuran maksimum map" aria-expanded="false" aria-controls="mapSizeMenu">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div id="mapSizeMenu" hidden role="group" aria-label="Ukuran maksimum map">
+    <div id="mapSizePresets"></div>
+    <button id="mapSizeCustom" type="button">Custom</button>
+    <div id="mapCustomFields" hidden>
+      <label>Lebar <input id="mapWidth" type="number" min="8" max="128" step="1" aria-label="Lebar maksimum dalam petak"></label>
+      <label>Tinggi <input id="mapHeight" type="number" min="8" max="128" step="1" aria-label="Tinggi maksimum dalam petak"></label>
+      <button id="mapSizeApply" title="Terapkan ukuran custom" aria-label="Terapkan ukuran custom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></button>
+      <span id="mapSizeError" role="alert"></span>
+    </div>
+  </div>
+  </div>
   <button id="upload" title="Unggah karakter JSON" aria-label="Unggah karakter JSON">
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 16V3M6 9l6-6 6 6M3 15v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5"/>
@@ -157,7 +173,7 @@
           <button id="graphEditLink" title="Edit portal" aria-label="Edit portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l4 4M4 20l4-1 12-12-4-4L4 15z"/></svg></button><button id="graphDeleteLink" title="Hapus portal" aria-label="Hapus portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6M14 10v6"/></svg></button><button id="graphDeselectLink" title="Batal pilihan" aria-label="Batal pilihan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <div id="graphEditActions" hidden>
-          <label for="graphWidth">Lebar</label><input id="graphWidth" type="number" min="1" max="98" step="1" value="2" aria-label="Lebar portal dalam petak">
+          <label for="graphWidth">Lebar</label><input id="graphWidth" type="number" min="1" max="128" step="1" value="2" aria-label="Lebar portal dalam petak">
           <button id="graphConnect" title="Sambungkan" aria-label="Sambungkan" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></button><button id="graphCancel" title="Batal portal" aria-label="Batal portal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <button id="graphZoomOut" title="Perkecil" aria-label="Perkecil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="graphZoomIn" title="Perbesar" aria-label="Perbesar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
@@ -183,7 +199,7 @@
       <dt>Klik kanan portal</dt><dd>Hapus pasangan portal</dd>
       <dt>Shift + P</dt><dd>Git pull branch aktif</dd>
       <dt>Shift + S</dt><dd>Ekspor proyek JSON</dd><dt>?</dt><dd>Panduan shortcut</dd>
-      <dt>Esc</dt><dd>Batal portal / kembali ke grid</dd>
+      <dt>Esc</dt><dd>Batal portal / tutup menu</dd>
     </dl>
   </section>
 </dialog>

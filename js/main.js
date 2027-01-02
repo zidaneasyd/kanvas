@@ -27,7 +27,7 @@
   watchDensity();
   new ResizeObserver(resize).observe(canvas);
 
-  const tools=byId('tools'),cut=byId('cut'),back=byId('back');
+  const tools=byId('tools'),cut=byId('cut'),newMap=byId('newMap');
   const editing=['cut','polygon','run','animate','fps','render'].map(byId);
   const follow=byId('follow'),footprint=byId('footprint'),ghost=byId('ghostBtn'),animation=byId('animate'),jump=byId('jumpMode');
   const miniControls={
@@ -54,6 +54,7 @@
   let world=WorldMaps.createStore(),polygon=null,activeMapId=null,rawCharacter=null;
   let following=false,cropped=false,showFootprint=false,animating=false,minimapShown=true;
   let anchor,fittedCenter,worldUI=null,portalEditor=null;
+  const mapSize=createMapSizeControl(changed,()=>player.stop());
   let previousPose=null,cooldown=0,portalTransition=null;
   const portalFadeOut=240,portalCooldown=800;
   const portalFlash=byId('portalFlash');
@@ -123,7 +124,7 @@
     updateControls();changed();
     notify(player.ghost?'Ghost aktif.':'Ghost nonaktif.');
   };
-  bindCharacterControls(player,follow.onclick,footprint.onclick,()=>Boolean(worldUI?.blocked||portalEditor?.active),changed);
+  bindCharacterControls(player,follow.onclick,footprint.onclick,()=>Boolean(worldUI?.blocked||portalEditor?.active||mapSize.open),changed);
   function setAnimating(active) {
     animating=Boolean(active);
     animation.setAttribute('aria-pressed',String(animating));
@@ -165,20 +166,18 @@
     active=Boolean(active&&polygon);
     if(!force&&active===cropped)return;
     cropped=active;
+    if(active)mapSize.close();
     for(const control of editing)control.hidden=active;
     cut.hidden=!polygon||active;
-    back.hidden=!active;
+    newMap.hidden=!active;
     tools.setAttribute('data-cut',String(active));
     renderer.setCut(active);
     camera.setLimits(active?polygon:null);
     changed();
   }
   cut.onclick=()=>setCut(true);
-  function restoreGrid() {
-    if(portalEditor?.active)portalEditor.stop();
-    else setCut(false);
-  }
-  back.onclick=restoreGrid;
+  // Cut hanya satu arah. Escape tetap membatalkan editor, bukan membuka
+  // kembali grid tanpa batas; reset kamera juga tetap pada kontur.
   let dialogEscape=false;
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&worldUI?.blocked)dialogEscape=true;
@@ -186,9 +185,9 @@
   document.addEventListener('keyup',e=>{
     if(e.key!=='Escape')return;
     if(dialogEscape){dialogEscape=false;return;}
-    if(!worldUI?.blocked&&!e.target?.closest?.('dialog'))restoreGrid();
+    if(mapSize.open){mapSize.close();return;}
+    if(!worldUI?.blocked&&!e.target?.closest?.('dialog')&&portalEditor?.active)portalEditor.stop();
   });
-  canvas.addEventListener('dblclick',()=>{if(!portalEditor?.active)restoreGrid();});
 
   function finishPortalFade() {
     portalFlash.classList.remove('fade-out');
@@ -251,14 +250,28 @@
     changed();
   }
   byId('polygon').onclick=()=>{
+    if(cropped)return;
+    mapSize.close();
     portalEditor?.stop();
     if(following)camera.setFollow(false);
     const center=camera.world(camera.width/2,camera.height/2);
     if(!fittedCenter||center.some((v,i)=>Math.abs(v-fittedCenter[i])>1e-6))anchor=center;
     // Pertahankan anchor asli antara pengacakan.
     const generationAnchor=anchor||center;
-    installMap(Polygon.random(generationAnchor,polygon));
+    installMap(Polygon.random(generationAnchor,polygon,mapSize.size));
     anchor=generationAnchor;
+  };
+  newMap.onclick=()=>{
+    if(!cropped)return;
+    const next=Polygon.random([0,0],polygon,mapSize.size);
+    mapSize.close();portalEditor?.stop();cancelPortalTransition();
+    // Mulai map aktif baru dari kamera dan state karakter default. Dunia
+    // tersimpan, aset sprite, dan preferensi ukuran/layer tetap utuh.
+    following=false;camera.setFollow(false);camera.setLimits(null);camera.resetView();
+    player.stop();setAnimating(false);setFootprint(false);cooldown=0;
+    installMap(next,{cutMode:true});
+    player.setGhost(false);player.setJumpMode(false);updateControls();
+    session?.save();
   };
   function capture(silent=false) {
     if(!polygon){if(!silent)notify('Buat peta terlebih dahulu.');return null;}
@@ -288,7 +301,7 @@
   function snapshot() {
     return WorldProject.build(world,{
       polygon,mapId:activeMapId,cropped,following,ghost:player.ghost,
-      camera:camera.snapshot(),player:player.snapshot(),...(player.jumpMode?{jumpMode:true}:{}),showFootprint,animating,minimap:minimap.snapshot(),minimapVisible:minimapShown
+      camera:camera.snapshot(),player:player.snapshot(),...(player.jumpMode?{jumpMode:true}:{}),showFootprint,animating,minimap:minimap.snapshot(),minimapVisible:minimapShown,mapSize:mapSize.size
     },rawCharacter);
   }
   function exportProject() {
@@ -309,6 +322,7 @@
       if(following)camera.setFollow(false);
       following=false;world=parsed.world;
       const s=parsed.state;
+      mapSize.close();mapSize.setSize(s.mapSize);
       if(!parsed.legacy)applyCharacter(parsed.raw,parsed.asset);
       player.setGhost(Boolean(s.ghost));
       installMap(s.polygon?s.polygon.map(p=>p.slice()):null,{id:s.mapId||null,cutMode:s.cropped,entry:s.player});
@@ -370,7 +384,7 @@
   });
 
   window.addEventListener('keydown',e=>{
-    if(e.repeat||e.ctrlKey||e.metaKey||worldUI.blocked||
+    if(e.repeat||e.ctrlKey||e.metaKey||worldUI.blocked||mapSize.open||
         e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName))return;
     const key=characterKey(e);
     let action;

@@ -195,7 +195,7 @@ test('layar kecil menyesuaikan zoom tanpa memperkecil batas map', () => {
   }
 });
 
-test('gunting menyisakan grid di dalam poligon dan menghentikan animasi hingga kembali', () => {
+test('gunting menyisakan grid di dalam poligon; Esc dan klik ganda tidak kembali ke unlimited', () => {
   const {elements, events, tick, pending} = loadApp();
   const {cut, polygon, tools, animate, kanvas} = elements;
   tick(0);
@@ -209,7 +209,7 @@ test('gunting menyisakan grid di dalam poligon dan menghentikan animasi hingga k
   assert.ok(pending());
   assert.equal(before[0][3], null);
   cut.onclick();
-  assert.ok(!tools.hidden && !elements.back.hidden);
+  assert.ok(!tools.hidden && !elements.newMap.hidden && !elements.mapSizeToggle.hidden);
   for (const id of ['in','out','reset','fullscreen','level','area']) assert.ok(!elements[id].hidden);
   for (const id of ['cut','run','polygon','animate','fps','render']) assert.ok(elements[id].hidden);
   const cutStrokes = tick(40);
@@ -233,22 +233,18 @@ test('gunting menyisakan grid di dalam poligon dan menghentikan animasi hingga k
   assert.notDeepEqual(zoomed[2].slice(contourStart), boundary);
   assert.ok(!pending());
   events.keyup({key:'Escape'});
-  assert.ok(elements.back.hidden && !cut.hidden && !animate.hidden);
-  const restored = tick(80);
-  assert.equal(restored[0][3], null);
-  assert.equal(restored[1][0], '#2684ff');
-  assert.deepEqual(restored[1][2], zoomed[2].slice(contourStart));
-  assert.ok(pending());
-  cut.onclick();
-  tick(100);
-  events.dblclick();
-  assert.ok(!tools.hidden);
-  assert.equal(tick(120)[0][3], null);
+  events.dblclick?.({button:0});
+  assert.ok(!elements.newMap.hidden && cut.hidden && animate.hidden);
+  assert.ok(!pending());
+  elements.reset.onclick();
+  assert.equal(tick(80)[0][3],contourStart);
+  polygon.onclick(); // Ikon lama tidak boleh membuka kembali grid dari Cut.
+  assert.ok(!pending());
 });
 
-test('pan dibatasi setelah digunting dan kembali bebas setelah tombol kembali', () => {
+test('pan tetap dibatasi setelah tombol map baru dan kamera kembali fit', () => {
   const {elements, tick, events} = loadApp();
-  const {kanvas, polygon, cut, back, reset} = elements;
+  const {kanvas, polygon, cut, newMap, reset} = elements;
   tick(0);
   polygon.onclick();
   cut.onclick();
@@ -273,9 +269,10 @@ test('pan dibatasi setelah digunting dan kembali bebas setelah tombol kembali', 
   tick(60);
   reset.onclick();
   visible(tick(80)[0][2]);
-  back.onclick();
+  newMap.onclick();
   pan(899,599);
-  assert.ok(tick(100)[1][2].some(([x,y]) => x > 900 || y > 600));
+  const next=tick(100);assert.equal(next.length,1);visible(next[0][2]);
+  assert.ok(!newMap.hidden && polygon.hidden);
 });
 
 test('kamera tidak tersesat di lekukan ketika poligon lebih besar dari layar', () => {
@@ -337,7 +334,7 @@ test('unggah sebelum map, kamera mengikuti kaki dan kembali ke tampilan manual t
   manual[1][2].forEach(([x,y],i) => assert.ok(Math.hypot(x-restored[i][0],y-restored[i][1])<1e-6));
 });
 
-test('ganti JSON pada mode potong, kesalahan impor menjaga aset dan acak ulang tetap mengikuti karakter', async () => {
+test('ganti JSON pada mode potong, kesalahan impor dan map baru menjaga aset serta mereset kamera follow', async () => {
   const {elements:e, events, sprites, tick, pending} = loadApp();
   e.polygon.onclick();
   e.cut.onclick();
@@ -358,9 +355,11 @@ test('ganti JSON pada mode potong, kesalahan impor menjaga aset dan acak ulang t
   e.footprint.onclick();
   tick(20);
   assert.equal(sprites[0].args[0],original);
-  e.back.onclick();
-  e.polygon.onclick();
+  e.newMap.onclick();
   tick(40);
+  assert.equal(e.follow['aria-pressed'],'false');
+  assert.equal(sprites[0].args[0],original);
+  e.follow.onclick();tick(50);
   assert.equal(e.level.value,'100%');
   assert.ok(Math.hypot(sprites[0].center[0]-450,sprites[0].center[1]-300) < 1e-6);
   assert.ok(!pending());
@@ -473,6 +472,62 @@ function fixture({links=[],ghost=false,following=false,player={u:3,v:3,facing:{x
     state:{polygon:a.polygon,mapId:'A',cropped:true,ghost,following,player,showFootprint:true,
       animating:false,camera:{center:[3,3],zoom:1,preferredZoom:2}}};
 }
+
+test('dropdown ukuran, custom dan plus membuat map langsung Cut sambil menjaga world dan sprite',()=>{
+  const links=[{id:'PRT-1',a:{mapId:'A',segment:[6,2,6,4]},b:{mapId:'B',segment:[10,12,10,14]}}];
+  const project=fixture({links,ghost:true,following:true,player:{u:3,v:3,elevation:2,facing:{x:1,y:0}}});
+  project.state.jumpMode=true;project.state.animating=true;project.state.minimapVisible=false;
+  const storage=memoryStorage(project),a=loadApp(900,600,storage),e=a.elements;
+  a.tick(1);
+  const before=storage.snapshot();
+  assert.ok(e.polygon.hidden&&!e.newMap.hidden);
+  assert.match(e.mapSizeToggle.title,/96 × 96/);
+  e.mapSizeToggle.onclick();assert.equal(e.mapSizeMenu.hidden,false);
+  const choices=e.mapSizePresets.children;
+  assert.deepEqual(choices.map(b=>b.textContent),['8 × 8','16 × 16','32 × 32','64 × 64','96 × 96','128 × 128']);
+  choices[0].onclick();assert.ok(e.mapSizeMenu.hidden);
+  a.events.pagehide();assert.deepEqual(storage.snapshot().state.polygon,before.state.polygon);
+  assert.deepEqual(storage.snapshot().state.mapSize,[8,8]);
+  e.newMap.onclick();a.tick(2);
+  const next=storage.snapshot();
+  assert.equal(next.state.cropped,true);assert.equal(next.state.mapId,null);
+  assert.notDeepEqual(next.state.polygon,before.state.polygon);
+  for(const key of ['maps','links','character','graphSlots'])assert.deepEqual(next[key],before[key]);
+  for(const key of ['following','ghost','showFootprint','animating'])assert.equal(next.state[key],false,key);
+  assert.equal(next.state.player.elevation,undefined);assert.equal(next.state.jumpMode,undefined);
+  assert.equal(next.state.camera.preferredZoom,2);assert.equal(next.state.minimapVisible,false);
+  function checkBounds(size) {
+    const state=storage.snapshot().state;
+    for(const j of [0,1])assert.ok(Math.max(...state.polygon.map(p=>p[j]))-Math.min(...state.polygon.map(p=>p[j]))<=size[j]);
+    assert.equal(state.cropped,true);
+  }
+  checkBounds([8,8]);
+  e.mapSizeToggle.onclick();e.mapSizeCustom.onclick();
+  assert.equal(e.mapCustomFields.hidden,false);
+  e.mapWidth.value='129';e.mapHeight.value='17';e.mapSizeApply.onclick();
+  assert.match(e.mapSizeError.textContent,/8–128/);assert.equal(e.mapSizeMenu.hidden,false);
+  e.mapWidth.value='23';e.mapSizeApply.onclick();assert.ok(e.mapSizeMenu.hidden);
+  e.newMap.onclick();a.tick(3);checkBounds([23,17]);
+  assert.deepEqual(storage.snapshot().state.mapSize,[23,17]);
+  const restored=loadApp(900,600,storage);restored.tick(4);
+  assert.match(restored.elements.mapSizeToggle.title,/23 × 17/);
+  assert.ok(restored.elements.polygon.hidden&&!restored.elements.newMap.hidden);
+  restored.elements.mapSizeToggle.onclick();restored.events.keyup({key:'Escape'});
+  assert.ok(restored.elements.mapSizeMenu.hidden&&!restored.elements.newMap.hidden);
+});
+
+test('preset 128 di layar ponsel tetap fit dan tersimpan dalam mode Cut',()=>{
+  const storage=memoryStorage(),a=loadApp(320,568,storage),e=a.elements;
+  a.tick(0);e.mapSizeToggle.onclick();e.mapSizePresets.children.at(-1).onclick();
+  e.polygon.onclick();const preview=a.tick(10);assert.equal(preview.length,2);
+  e.cut.onclick();a.tick(20);
+  e.newMap.onclick();const strokes=a.tick(30);
+  assert.equal(strokes.length,1);
+  for(const [x,y] of strokes[0][2])assert.ok(x>=19.99&&x<=300.01&&y>=47.99&&y<=520.01);
+  a.events.pagehide();assert.deepEqual(storage.snapshot().state.mapSize,[128,128]);
+  const b=loadApp(320,568,storage);b.tick(40);
+  assert.ok(!b.elements.newMap.hidden);
+});
 function press(events,key,options={}) { events.keydown({key,preventDefault(){},...options}); }
 function screenOf(view,u,v) {
   const [a,b]=view.center, z=view.zoom;

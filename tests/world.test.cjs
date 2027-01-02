@@ -14,7 +14,8 @@ const plain=o=>JSON.parse(JSON.stringify(o));
 
 test('kontur impor ditolak jika menyilang, terlalu luas atau menyentuh diri',()=>{
   assert.ok(Maps.validContour(box(-4,5,98,98)));
-  assert.ok(!Maps.validContour(box(0,0,99,98)));
+  assert.ok(Maps.validContour(box(0,0,128,128)));
+  assert.ok(!Maps.validContour(box(0,0,129,128)));
   assert.ok(!Maps.validContour([[0,0],[4,0],[4,4],[2,4],[2,-1],[0,-1]]));
   assert.ok(!Maps.validContour([[0,0],[2,0],[2,2],[4,2],[4,4],[2,4],[2,2],[0,2]]));
   assert.ok(!Maps.validContour([[0,0],[1,1],[2,0],[0,-1]]));

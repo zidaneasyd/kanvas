@@ -3,11 +3,25 @@ body { margin: 0; overflow: hidden }
 #kanvas { display: block; width: 100vw; height: 100vh; height: 100dvh;
          touch-action: none; cursor: grab; user-select: none }
 #kanvas.drag { cursor: grabbing }
-#back, #cut, .controls { position: fixed; top: calc(4px + env(safe-area-inset-top)) }
-#back, #cut { left: calc(4px + env(safe-area-inset-left)) }
+#cut, .controls { position: fixed; top: calc(4px + env(safe-area-inset-top)) }
+#cut { left: calc(4px + env(safe-area-inset-left)) }
 #tools [hidden] { display: none }
-.controls { display: flex;
+.controls { display: flex; z-index:2;
   right: calc(4px + env(safe-area-inset-right)) }
+#generatorTools { display:flex; position:relative; align-items:center }
+#tools[data-cut=true] #generatorTools { position:fixed; top:calc(4px + env(safe-area-inset-top)); left:calc(4px + env(safe-area-inset-left)) }
+#mapSizeToggle { width:16px; margin-left:-4px }
+#mapSizeToggle svg { width:12px; height:12px }
+#mapSizeMenu { position:absolute; top:100%; right:0; z-index:6; width:138px; padding:5px; background:#16181cee; color:#ccc; font:12px system-ui }
+#tools[data-cut=true] #mapSizeMenu { right:auto; left:0 }
+#mapSizeMenu button:not(#mapSizeApply) { display:block; width:100%; height:26px; padding:0 6px; text-align:left; font:inherit }
+#mapSizeMenu button[aria-pressed=true] { color:#70bdff }
+#mapCustomFields { display:grid; grid-template-columns:1fr 28px; align-items:center; gap:3px; padding:3px 5px }
+#mapCustomFields label { display:flex; justify-content:space-between; align-items:center; grid-column:1/-1 }
+#mapCustomFields input { width:58px; box-sizing:border-box; border:0; background:transparent; color:#eee; font:inherit; padding:3px }
+#mapSizeApply { grid-column:2; width:28px; height:26px }
+#mapSizeError { grid-column:1/-1; color:#ffabab; font-size:11px }
+#mapSizeError:empty { display:none }
 button { display: grid; place-items: center; width: 32px; height: 32px;
   padding: 0; border: 0; background: transparent; color: #ccc;
   cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
@@ -38,7 +52,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #notice { max-width: calc(100vw - 48px); width: max-content; overflow-wrap: anywhere;
   border-radius: 6px; pointer-events: none }
 @media (max-width: 380px) {
-  .controls button { width: clamp(22px, calc((100vw - 40px) / 11), 28px) }
+  .controls button { width: clamp(20px, calc((100vw - 56px) / 11), 28px) }
 }
 
 #spriteInspector { position: fixed; z-index: 2; right: calc(8px + env(safe-area-inset-right));

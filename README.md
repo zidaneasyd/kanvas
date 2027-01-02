@@ -108,8 +108,8 @@ Fitur prioritas tinggi dari branch `sprite` sudah tersedia dengan karakter JSON 
 | M | Tampilkan/sembunyikan minimap. |
 | Ikon peta | Daftar map tersimpan tanpa panel per baris atau border; ikon pensil untuk rename, ikon tong sampah untuk menghapus setelah persetujuan. Pilih map untuk membuka dan auto-cut. |
 | Tahan X | Sprint 6× sambil menggunakan WASD/panah; kembali normal ketika dilepas. |
-| Shift + M / ikon tambah | Simpan map aktif tanpa mengubah tampilannya. |
-| Alt + M | Editor sambungan spasial (modal 95% layar) dengan ikon tanpa border atau latar terpisah. Klik map hanya memilih; ikon pensil membuka rename. Klik tepi, atur lebar, pilih map/ruas tujuan, lalu ikon centang. Klik garis atau penanda portal untuk menampilkan ikon edit/hapus. Setiap map menempati blok isometrik 98×98 dengan celah 8 petak; seret blok untuk pindah/tukar, tombol tengah untuk pan, roda mouse untuk zoom. Sambungan menghubungkan titik tengah dan dapat berbelok mengikuti sumbu U/V. Nama, ID, sambungan dan slot tersimpan; zoom/pan tidak berubah saat edit. |
+| Shift + M / ikon simpan map | Simpan map aktif tanpa mengubah tampilannya. |
+| Alt + M | Editor sambungan spasial (modal 95% layar) dengan ikon tanpa border atau latar terpisah. Klik map hanya memilih; ikon pensil membuka rename. Klik tepi, atur lebar, pilih map/ruas tujuan, lalu ikon centang. Klik garis atau penanda portal untuk menampilkan ikon edit/hapus. Setiap map menempati blok isometrik 128×128 dengan celah 8 petak; seret blok untuk pindah/tukar, tombol tengah untuk pan, roda mouse untuk zoom. Sambungan menghubungkan titik tengah dan dapat berbelok mengikuti sumbu U/V. Nama, ID, sambungan dan slot tersimpan; zoom/pan tidak berubah saat edit. |
 | P / ikon portal | Pilih ruas di kontur lalu hubungkan ke ruas di map lain. |
 | G / ikon Ghost | Karakter transparan, melewati batas map; matikan untuk kembali ke posisi valid terdekat. |
 | Shift + P | Git pull branch aktif (saat server lokal menyediakan ikon GitHub). |
@@ -149,9 +149,9 @@ Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketik
 - Seret dengan tombol tengah mouse, jari, atau pena untuk menggeser kamera.
 - Gulir untuk zoom di posisi kursor. Tombol − dan + memperbesar atau memperkecil dari tengah layar.
 - Klik tengah dua kali, tekan 0, atau gunakan tombol reset untuk kembali ke tengah pada 200%.
-- Klik ikon poligon untuk membuat poligon acak tanpa isian hingga 98 × 98 petak. Setiap klik menyusun blok desa atau kota kecil, menghubungkannya lewat jalur bercabang, dan menambahkan dua hingga empat jalan keluar. Hanya kontur luarnya yang digambar. Kamera memusatkan poligon dan memperkecil zoom hingga 4% jika perlu, termasuk di layar ponsel. Luas mencakup semua petak di dalam garis biru 1 px.
+- Klik ikon poligon untuk membuat poligon acak tanpa isian. Ikon chevron di samping generator membuka preset maksimum 8, 16, 32, 64, 96 (default) atau 128 petak per sumbu; Custom memungkinkan lebar dan tinggi terpisah (bilangan bulat 8–128). Memilih ukuran hanya mengubah pengaturan generator, bukan peta aktif; klik ikon poligon atau tambah untuk membuat bentuk baru. Preferensi disimpan dalam sesi dan proyek. Setiap klik menyusun blok atau jalur bercabang dengan jalan keluar, disesuaikan dengan ukuran. Hanya kontur luarnya yang digambar. Kamera memusatkan poligon dan memperkecil zoom hingga 2,5% jika perlu, termasuk di layar ponsel. Luas mencakup semua petak di dalam garis biru 1 px, bukan luas kotak maksimum.
 - Setelah poligon muncul, klik gunting di kiri atas untuk menyisakan garis luar dan grid di dalamnya. Dalam mode potongan, kontur dan garis interior memakai warna abu-abu grid yang sama dengan tebal 1 px. Garis interior berhenti di kontur dan setiap sisi digambar sekali. Pan dibatasi agar poligon tetap terlihat. Sorotan petak hanya muncul di dalamnya. Reset, tombol 0 dan klik tengah ganda menampilkan seluruh poligon.
-- Saat dipotong, tombol zoom dan layar penuh tetap tersedia bersama angka zoom dan luas. Animasi dijeda. Klik panah kembali di kiri atas, tekan Esc, atau klik dua kali pada kanvas untuk kembali ke grid penuh tanpa mengacak poligon.
+- Saat dipotong, tombol zoom dan layar penuh tetap tersedia bersama angka zoom dan luas. Animasi grid dijeda. Cut tidak dapat dibatalkan dengan Esc atau klik ganda. Ikon tambah di kiri atas menghasilkan map acak baru sesuai ukuran yang dipilih dan langsung masuk Cut. Kamera, posisi dan elevasi karakter, mode follow/Ghost/Jump serta overlay tapak dan animasi grid direset; map/portal tersimpan, aset sprite, dan preferensi ukuran/minimap tetap tersedia. Simpan map yang masih ingin dipakai sebelum membuat map baru.
 - Klik gelombang di samping FPS untuk animasi berkelanjutan. Klik jeda untuk kembali ke mode sesuai kebutuhan. FPS turun ke nol saat kanvas diam.
 - Tombol Run di kanan atas belum memiliki fungsi.
 
@@ -162,6 +162,7 @@ Minimap menggunakan frame renderer yang sudah ada; gambar hanya diperbarui ketik
 | Berkas | Tanggung jawab |
 | --- | --- |
 | `js/polygon.js` | Membentuk kontur acak di grid, menelusuri batas luar, dan menghitung luas dalam koordinat grid. |
+| `js/map-size.js` | Dropdown preset dan input ukuran custom generator. |
 | `js/camera.js` | Mengubah koordinat layar dan grid, menangani pan, zoom, reset, pemilihan petak, dan kamera pengikut. |
 | `js/character/analysis.js` | Mengukur geometri siluet, histogram warna dan perkiraan anatomi dari piksel JSON. |
 | `js/character/asset.js` | Validasi JSON statis/v2, cache frame dan analisis setiap frame. |

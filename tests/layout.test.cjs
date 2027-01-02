@@ -89,11 +89,11 @@ test('rute siku-siku mengitari map yang menghalangi garis langsung',()=>{
   }
 });
 
-test('blok 98x98 + celah 8, layout mengikuti posisi tersimpan serta portal ikut berpindah',()=>{
-  const maps=[rect('A',0,0,98,98),rect('B',200,300,98,98),rect('C',700,700,6,8)];
-  const links=[link('P','A',[98,48,98,50],'B',[200,348,200,350])];
+test('blok 128x128 + celah 8, layout mengikuti posisi tersimpan serta portal ikut berpindah',()=>{
+  const maps=[rect('A',0,0,128,128),rect('B',200,300,128,128),rect('C',700,700,6,8)];
+  const links=[link('P','A',[128,48,128,50],'B',[200,348,200,350])];
   const initial=layout(maps,links,'A');
-  assert.equal(initial.blockSize,98);assert.equal(initial.gutter,8);assert.equal(initial.pitch,106);
+  assert.equal(initial.blockSize,128);assert.equal(initial.gutter,8);assert.equal(initial.pitch,136);
   assert.equal(initial.boardSize,2);assert.equal(initial.blocks.length,4);verify(maps,links,initial);
   const a=initial.slots.find(s=>s.mapId==='A'),b=initial.slots.find(s=>s.mapId==='B');
   const swapped=initial.slots.map(s=>s.mapId==='A'?{mapId:'A',u:b.u,v:b.v}:s.mapId==='B'?{mapId:'B',u:a.u,v:a.v}:s);

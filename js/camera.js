@@ -3,7 +3,7 @@
 function createCamera(canvas, onChange) {
   const DEFAULT_ZOOM = 2;
   const FOLLOW_ZOOM = 1;
-  const MIN_ZOOM = 0.04;
+  const MIN_ZOOM = 0.025;
   const MAX_ZOOM = 4;
   let width, height, ox, oy, zoom = DEFAULT_ZOOM;
   let preferredZoom = DEFAULT_ZOOM;
@@ -336,7 +336,7 @@ function createCamera(canvas, onChange) {
   }
 
   return {
-    snapshot,restore,focus, project, screen, world, resize, fit, setLimits, setFollow, track,
+    snapshot,restore,focus, project, screen, world, resize, fit, resetView, setLimits, setFollow, track,
     get width() { return width; },
     get height() { return height; },
     followZoom: FOLLOW_ZOOM,

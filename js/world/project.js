@@ -59,7 +59,7 @@ const WorldProject = (() => {
     const view=s.camera;
     if(view!==null&&view!==undefined&&(!Array.isArray(view.center)||view.center.length!==2||
         !view.center.every(n=>Number.isFinite(n)&&Math.abs(n)<1e7)||
-        !Number.isFinite(view.zoom)||view.zoom<0.04||view.zoom>4)) throw new Error('Kamera projek tidak valid.');
+        !Number.isFinite(view.zoom)||view.zoom<0.025||view.zoom>4)) throw new Error('Kamera projek tidak valid.');
     const raw=p.character??null;
     // Validasi dan bangun sprite sebelum mengganti state aplikasi.
     const asset=raw===null?null:readCharacterAsset(raw);
