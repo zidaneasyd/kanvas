@@ -107,6 +107,13 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
 #inspectFrameLabel { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; color:#bcbcbc; font-size:11px }
 #inspectFrame { width:100%; background:#161616; border:1px solid #444; padding:5px; border-radius:4px; color:#dedede; font:12px system-ui }
 
+/* Pull lokal: ikon tanpa panel, status hanya saat diperlukan. */
+#gitPull[aria-busy=true] { color: #70bdff; opacity: .7 }
+#gitPullStatus { position: fixed; top: calc(39px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right)); max-width: min(360px, calc(100vw - 32px));
+  padding: 6px 9px; border-radius: 4px; background: #222; color: #ddd;
+  font: 12px/1.4 system-ui; z-index: 3; pointer-events: none; }
+#gitPullStatus[hidden] { display: none }
 /* Overlay minimap: ikon horizontal di atas kanvas, tanpa panel/border. */
 #minimapPanel { position: fixed; right: calc(12px + env(safe-area-inset-right));
   bottom: calc(38px + env(safe-area-inset-bottom)); width: min(220px, 40vw);

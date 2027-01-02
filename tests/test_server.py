@@ -1,0 +1,167 @@
+"""Tes integrasi pull Git (remote bare lokal, tanpa jaringan GitHub)."""
+import json
+import subprocess
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from unittest.mock import patch
+
+import server
+
+
+def git(root, *args):
+    return subprocess.run(["git", *args], cwd=root, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+class GitPullTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.origin = root / "origin.git"
+        self.seed = root / "seed"
+        self.clone = root / "clone"
+        git(root, "init", "--bare", str(self.origin))
+        git(root, "init", "-b", "procedural-sprite", str(self.seed))
+        self.configure(self.seed)
+        self.commit(self.seed, "index.html", "initial")
+        git(self.seed, "remote", "add", "origin", str(self.origin))
+        git(self.seed, "push", "-u", "origin", "procedural-sprite")
+        git(root, "clone", "-b", "procedural-sprite", str(self.origin), str(self.clone))
+        self.configure(self.clone)
+        root_patch = patch.object(server, "ROOT", self.clone.resolve())
+        root_patch.start()
+        self.addCleanup(root_patch.stop)
+
+    @staticmethod
+    def configure(root):
+        git(root, "config", "user.name", "Kanvas Test")
+        git(root, "config", "user.email", "test@example.invalid")
+        git(root, "config", "commit.gpgsign", "false")
+
+    @staticmethod
+    def commit(root, path, content):
+        (root / path).write_text(content, encoding="utf-8")
+        git(root, "add", path)
+        git(root, "commit", "-m", content)
+
+    def advance_remote(self):
+        self.commit(self.seed, "index.html", "remote update")
+        git(self.seed, "push")
+
+    def test_fast_forward_and_no_change(self):
+        self.advance_remote()
+        result = server.pull_current_branch()
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["updated"])
+        self.assertEqual(result["branch"], "procedural-sprite")
+        self.assertEqual((self.clone / "index.html").read_text(), "remote update")
+        self.assertEqual(git(self.clone, "rev-parse", "HEAD"), git(self.seed, "rev-parse", "HEAD"))
+        self.assertFalse(server.pull_current_branch()["updated"])
+
+    def test_refuses_dirty_tracked_and_untracked(self):
+        self.advance_remote()
+        initial = git(self.clone, "rev-parse", "HEAD")
+        for path in ["index.html", "local.json"]:
+            with self.subTest(path=path):
+                (self.clone / path).write_text("local work")
+                with self.assertRaisesRegex(server.PullError, "perubahan atau file lokal"):
+                    server.pull_current_branch()
+                self.assertEqual((self.clone / path).read_text(), "local work")
+                self.assertEqual(git(self.clone, "rev-parse", "HEAD"), initial)
+                if path == "index.html":
+                    git(self.clone, "restore", path)
+                else:
+                    (self.clone / path).unlink()
+
+    def test_refuses_diverged_no_merge_or_rebase(self):
+        self.advance_remote()
+        self.commit(self.clone, "local.txt", "local commit")
+        before = git(self.clone, "rev-parse", "HEAD")
+        with self.assertRaisesRegex(server.PullError, "Pull gagal"):
+            server.pull_current_branch()
+        self.assertEqual(git(self.clone, "rev-parse", "HEAD"), before)
+        self.assertEqual(git(self.clone, "status", "--porcelain"), "")
+
+    def test_detached_and_missing_upstream(self):
+        git(self.clone, "checkout", "--detach")
+        with self.assertRaisesRegex(server.PullError, "HEAD tidak berada"):
+            server.pull_current_branch()
+        git(self.clone, "checkout", "-b", "experiment")
+        with self.assertRaisesRegex(server.PullError, "belum memiliki upstream"):
+            server.pull_current_branch()
+
+
+class EndpointTests(unittest.TestCase):
+    def setUp(self):
+        self.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.thread.join)
+        self.addCleanup(self.httpd.shutdown)
+        self.origin = f"http://127.0.0.1:{self.httpd.server_port}"
+        self.root_patch = patch.object(server, "ROOT", Path(__file__).resolve().parents[1])
+        self.root_patch.start()
+        self.addCleanup(self.root_patch.stop)
+
+    def request(self, path="/__git_pull", method="POST", headers=None, data=None):
+        req = Request(self.origin + path, method=method, headers=headers or {}, data=data)
+        try:
+            with urlopen(req, timeout=5) as res:
+                return res.status, res.read().decode()
+        except HTTPError as error:
+            return error.code, error.read().decode()
+
+    def valid_headers(self):
+        return {"Origin": self.origin, "X-Kanvas-Pull-Token": server.PULL_TOKEN}
+
+    def test_page_injects_token_and_get_does_not_run_pull(self):
+        with patch.object(server, "pull_current_branch") as pull:
+            code, body = self.request("/", method="GET")
+            self.assertEqual(code, 200)
+            self.assertIn(f'data-pull-token="{server.PULL_TOKEN}"', body)
+            self.assertIn('id="gitPull" hidden', body)
+            self.assertEqual(self.request(method="GET")[0], 404)
+            pull.assert_not_called()
+
+    def test_rejects_cross_origin_wrong_host_token_and_body(self):
+        good = self.valid_headers()
+        with patch.object(server, "pull_current_branch") as pull:
+            for headers in ({}, {**good, "Origin": "https://outside.invalid"},
+                            {**good, "Host": "outside.invalid"},
+                            {**good, "X-Kanvas-Pull-Token": "incorrect"}):
+                with self.subTest(headers=list(headers)):
+                    self.assertEqual(self.request(headers=headers)[0], 403)
+            self.assertEqual(self.request(headers=good, data=b'{"command":"push"}')[0], 400)
+            pull.assert_not_called()
+
+    def test_valid_click_and_lock_suppress_parallel_pull_and_reload(self):
+        result = {"ok": True, "updated": True, "branch": "procedural-sprite"}
+        with patch.object(server, "pull_current_branch", return_value=result) as pull:
+            server.PULL_LOCK.acquire()
+            try:
+                self.assertEqual(self.request(headers=self.valid_headers())[0], 409)
+                self.assertEqual(self.request("/__version", method="GET")[0], 503)
+                pull.assert_not_called()
+            finally:
+                server.PULL_LOCK.release()
+            code, body = self.request(headers=self.valid_headers())
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(body), result)
+            pull.assert_called_once_with()
+            self.assertEqual(self.request("/__version", method="GET")[0], 200)
+
+    def test_git_failure_is_reported_safely(self):
+        with patch.object(server, "pull_current_branch", side_effect=server.PullError("Pull gagal.")):
+            code, body = self.request(headers=self.valid_headers())
+            self.assertEqual(code, 409)
+            self.assertEqual(json.loads(body), {"ok": False, "message": "Pull gagal."})
+
+
+if __name__ == "__main__":
+    unittest.main()

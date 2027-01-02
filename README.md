@@ -8,6 +8,14 @@ Buka `index.html` langsung dari folder proyek. Simpan folder `css` dan `js` di s
 
 Untuk memuat ulang otomatis saat kode berubah, jalankan `Mulai.bat` di Windows atau `python3 server.py` dengan Python 3.9+. Server lokal menggunakan port 8000 secara bawaan.
 
+### Git pull dari Kanvas
+
+Jika Kanvas dijalankan dari **clone Git** menggunakan `Mulai.bat` atau `python3 server.py`, ikon GitHub tersedia di toolbar kanan atas. Klik ikon tersebut untuk menjalankan `git pull --ff-only --no-rebase --no-autostash --no-recurse-submodules` pada branch aktif dan upstream yang sudah dikonfigurasi. Tidak ada pengecekan atau pull otomatis ke GitHub di latar. Bila pull menerapkan commit baru, halaman dimuat ulang dan sesi proyek dipulihkan seperti reload biasa.
+
+Pull ditolak jika ada perubahan staged/unstaged atau file untracked yang tidak diabaikan Git, HEAD detached, upstream belum diatur, atau branch divergen. Git harus tersedia di PATH dan autentikasi remote sudah siap (tanpa prompt interaktif dari server). Tidak ada push, checkout, reset, stash, force pull, atau pilihan perintah lain melalui UI. Operasi itu tetap dilakukan lewat terminal. Endpoint pull hanya menerima request POST dari origin server lokal dengan token sesi server, dan hanya satu pull dapat berjalan sekaligus.
+
+Jika pembaruan mengubah `server.py`, hentikan server lalu jalankan kembali `Mulai.bat` agar perubahan backend aktif. Ikon tidak tersedia ketika membuka HTML langsung tanpa server.
+
 ## Karakter
 
 1. Klik ikon poligon untuk membuat peta dan ikon unggah untuk memilih satu JSON lokal. Urutannya bebas. Karakter muncul di petak valid terdekat dari tengah peta setelah keduanya tersedia.

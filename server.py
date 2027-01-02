@@ -2,11 +2,12 @@
 import argparse
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
 import webbrowser
-from threading import Thread
+from threading import Lock, Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mimetypes import guess_type
 from pathlib import Path
@@ -16,6 +17,57 @@ ROOT = Path(__file__).resolve().parent
 TYPES = {".html", ".css", ".js", ".mjs", ".json", ".svg", ".png", ".jpg",
          ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".webm", ".mp3"}
 SKIP = {"node_modules", "venv"}
+PULL_TOKEN = secrets.token_urlsafe(32)
+PULL_LOCK = Lock()
+
+
+class PullError(Exception):
+    """Pesan aman untuk UI, tanpa keluaran Git yang mungkin mengandung kredensial."""
+
+
+def git(*args, timeout=15):
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "Never"}
+    return subprocess.run(["git", *args], cwd=ROOT, env=env, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", timeout=timeout)
+
+
+def pull_current_branch():
+    """Hanya fast-forward branch lokal aktif melalui upstream yang sudah dikonfigurasi."""
+    try:
+        top = git("rev-parse", "--show-toplevel")
+        if top.returncode or Path(top.stdout.strip()).resolve() != ROOT:
+            raise PullError("Folder Kanvas bukan clone Git. Jalankan dari folder repository.")
+        branch = git("symbolic-ref", "--quiet", "--short", "HEAD")
+        if branch.returncode:
+            raise PullError("HEAD tidak berada pada branch. Pilih branch melalui terminal.")
+        upstream = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+        if upstream.returncode:
+            raise PullError("Branch belum memiliki upstream. Atur melalui terminal.")
+        status = git("status", "--porcelain=v1", "--untracked-files=normal")
+        if status.returncode:
+            raise PullError("Status Git tidak dapat dibaca. Periksa melalui terminal.")
+        if status.stdout.strip():
+            raise PullError("Ada perubahan atau file lokal belum tercatat. Commit, stash, atau rapikan melalui terminal dahulu.")
+        before = git("rev-parse", "HEAD")
+        if before.returncode:
+            raise PullError("Commit aktif tidak dapat dibaca.")
+        result = git("pull", "--ff-only", "--no-rebase", "--no-autostash",
+                     "--no-recurse-submodules", timeout=120)
+        if result.returncode:
+            raise PullError("Pull gagal. Periksa koneksi, login Git, atau branch yang divergen melalui terminal.")
+        after = git("rev-parse", "HEAD")
+        if after.returncode:
+            raise PullError("Pull selesai, tetapi commit terbaru tidak dapat diperiksa.")
+        updated = before.stdout.strip() != after.stdout.strip()
+        return {"ok": True, "updated": updated, "branch": branch.stdout.strip(),
+                "message": "Pull berhasil. Memuat ulang Kanvas…" if updated else
+                           "Tidak ada commit baru yang diterapkan."}
+    except FileNotFoundError:
+        raise PullError("Git tidak ditemukan. Pasang Git dan pastikan tersedia di PATH.") from None
+    except subprocess.TimeoutExpired:
+        raise PullError("Operasi Git melewati batas waktu. Periksa koneksi dan status repository melalui terminal.") from None
+    except OSError:
+        raise PullError("Git tidak dapat dijalankan. Periksa server dan Git melalui terminal.") from None
 
 
 def allowed(path):
@@ -40,13 +92,54 @@ def version(folder=ROOT):
 RELOAD = """
 <script>
 (() => {
-  const initial = document.currentScript.dataset.version;
+  const {version: initial, pullToken} = document.currentScript.dataset;
+  const button = document.getElementById('gitPull');
+  const status = document.getElementById('gitPullStatus');
+  let pulling = false, hideTimer;
+  function show(message, persistent = false) {
+    if (!status) return;
+    clearTimeout(hideTimer);
+    status.textContent = message;
+    status.hidden = false;
+    if (!persistent) hideTimer = setTimeout(() => { status.hidden = true; }, 6500);
+  }
+  if (button && pullToken) {
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      if (pulling) return;
+      pulling = true;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      show('Pull branch aktif…', true);
+      try {
+        const response = await fetch('/__git_pull', {
+          method: 'POST', headers: {'X-Kanvas-Pull-Token': pullToken},
+          credentials: 'same-origin', cache: 'no-store'
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.message || 'Pull gagal.');
+        show(result.message);
+        if (result.updated) {
+          // pagehide menyimpan sesi proyek sebelum reload, seperti auto-reload biasa.
+          setTimeout(() => location.reload(), 500);
+          return;
+        }
+      } catch (error) {
+        show(error.message || 'Server lokal tidak dapat dihubungi.');
+      }
+      pulling = false;
+      button.disabled = false;
+      button.setAttribute('aria-busy', 'false');
+    });
+  }
   async function check() {
     try {
-      const response = await fetch('/__version', {cache: 'no-store'});
-      if (response.ok && await response.text() !== initial) {
-        location.reload();
-        return;
+      if (!pulling) {
+        const response = await fetch('/__version', {cache: 'no-store'});
+        if (response.ok && await response.text() !== initial && !pulling) {
+          location.reload();
+          return;
+        }
       }
     } catch {}
     setTimeout(check, 700);
@@ -67,6 +160,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             url = unquote(urlsplit(self.path).path)
             if url == "/__version":
+                # Jangan reload di tengah git pull (checkout file belum selesai).
+                if PULL_LOCK.locked():
+                    return self.reply(b"Pull sedang berjalan", "text/plain", 503)
                 return self.reply(stamp().encode(), "text/plain")
             path = (ROOT / (url.lstrip("/") or "index.html")).resolve()
             if not path.is_relative_to(ROOT) or not allowed(path) or not path.is_file():
@@ -74,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.suffix.lower() == ".html":
                 token = stamp()
                 html = path.read_text(encoding="utf-8")
-                script = RELOAD.replace("<script>", f'<script data-version="{token}">')
+                script = RELOAD.replace("<script>", f'<script data-version="{token}" data-pull-token="{PULL_TOKEN}">')
                 pos = html.lower().rfind("</body>")
                 html = html + script if pos < 0 else html[:pos] + script + html[pos:]
                 return self.reply(html.encode(), "text/html; charset=utf-8")
@@ -82,8 +178,35 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, OSError):
             self.send_error(404)
 
-    def reply(self, data, mime):
-        self.send_response(200)
+    def do_POST(self):
+        if self.path != "/__git_pull":
+            return self.send_error(404)
+        # Tolak situs luar (termasuk DNS rebinding) dan request tanpa token
+        # yang hanya disediakan melalui halaman server lokal.
+        host = self.headers.get("Host", "")
+        origins = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
+        if (self.client_address[0] != "127.0.0.1" or host not in origins or
+                self.headers.get("Origin") != f"http://{host}" or
+                not secrets.compare_digest(self.headers.get("X-Kanvas-Pull-Token", "").encode("utf-8"), PULL_TOKEN.encode("ascii"))):
+            return self.json_reply({"ok": False, "message": "Pull hanya diizinkan dari halaman server lokal."}, 403)
+        if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
+            return self.json_reply({"ok": False, "message": "Request pull tidak valid."}, 400)
+        if not PULL_LOCK.acquire(blocking=False):
+            return self.json_reply({"ok": False, "message": "Pull sedang berjalan. Tunggu sampai selesai."}, 409)
+        try:
+            try:
+                result = pull_current_branch()
+            except PullError as error:
+                return self.json_reply({"ok": False, "message": str(error)}, 409)
+            return self.json_reply(result)
+        finally:
+            PULL_LOCK.release()
+
+    def json_reply(self, result, status=200):
+        return self.reply(json.dumps(result).encode(), "application/json; charset=utf-8", status)
+
+    def reply(self, data, mime, status=200):
+        self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
